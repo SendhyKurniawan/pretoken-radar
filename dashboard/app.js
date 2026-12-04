@@ -75,6 +75,53 @@
     }
   })();
 
+  // The three the plan pays best on right now, with the figures that put them there.
+  (function start() {
+    var top = D.rows.filter(function (r) { return econ(r).verdict === 'FARM'; })
+      .sort(function (a, b) { return econ(b).perHour - econ(a).perHour; }).slice(0, 3);
+    if (top.length === 0) return;
+    $('start').hidden = false;
+    $('startnote').textContent = 'At the plan on screen these three pay the most an hour after fees, gas and the T-bill the money would otherwise earn. Click one for its plan.';
+    var ul = $('picks');
+    for (var k = 0; k < top.length; k++) {
+      var r = top[k], e = econ(r), li = el('li');
+      li.tabIndex = 0;
+      li.setAttribute('data-slug', r.slug);
+      li.appendChild(el('b', '', r.name));
+      li.appendChild(el('span', 'pickval', usd(r.implied_value_usd) + ' implied, ' + Math.round(r.model.odds * 100) + '% odds'));
+      li.appendChild(el('span', 'pickwhy', why(r)));
+      li.appendChild(el('span', 'picknet', (e.perHour >= 0 ? '+' : '−') + '$' + Math.abs(e.perHour).toFixed(2) + ' / hour'));
+      ul.appendChild(li);
+    }
+    ul.addEventListener('click', function (ev) {
+      var t = ev.target;
+      while (t && t !== ul && !(t.getAttribute && t.getAttribute('data-slug'))) t = t.parentNode;
+      var s = t && t.getAttribute ? t.getAttribute('data-slug') : null;
+      if (s) pickOpen(s);
+    });
+  })();
+
+  function why(r) {
+    return [usd(r.tvl_usd) + ' TVL',
+      r.change_7d === null ? '7-day change unreported' : pct(r.change_7d) + ' over 7 days',
+      age(r.age_days) + ' with no token recorded',
+      Math.round(r.model.odds * 100) + '% of comparable peers record one',
+      (r.category || 'no category') + ' peers trade at ' + r.model.multiple.toFixed(2) + 'x TVL on ' + r.model.peer_n + ' live ' + (r.model.peer_n === 1 ? 'peer' : 'peers')].join('; ') + '.';
+  }
+
+  function pickOpen(slug) {
+    state.q = ''; $('q').value = '';
+    state.tier = 'all'; paintTabs();
+    state.category = 'all'; $('category').value = 'all';
+    state.chain = 'all'; $('chain').value = 'all';
+    state.watched = false; $('watched').checked = false;
+    state.offlist = false; $('offlist').checked = false;
+    render();
+    var row = D.rows.filter(function (x) { return x.slug === slug; })[0];
+    if (!row) return;
+    open(row, rowsEl.querySelector('[data-slug="' + slug + '"]'), true);
+  }
+
   // The ledger: all protocols in named groups, and the board's own checks.
   (function ledger() {
     var colors = ['#54d6c3', '#3f9d8f', '#2f7568', '#c8a15a', '#7d6b3f', '#8f7bd8', '#6455a8', '#5aa66b', '#3f7549', '#5f81b5', '#44536b'];

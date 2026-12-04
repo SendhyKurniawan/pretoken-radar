@@ -114,3 +114,12 @@ td.range{color:var(--faint);font-size:11px}
 @media(max-width:760px){main,.top{padding-left:14px;padding-right:14px}.tiles{grid-template-columns:repeat(2,1fr)}}
 
 .only-model .split,.only-model .ledger,.only-model .controls,.only-model .count,.only-model .tiles{display:none}
+.start{border:1px solid var(--line);border-radius:10px;background:#131a17;padding:12px 14px;margin-bottom:12px}
+.start h2{margin:0 0 3px;font-size:15px}
+.picks{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0 0;padding:0}
+.picks li{border:1px solid #2b6a44;border-radius:8px;background:#101c16;padding:9px 11px;cursor:pointer;display:flex;flex-direction:column;gap:3px}
+.picks li:hover,.picks li:focus-visible{background:#16261c;outline:2px solid var(--green);outline-offset:-1px}
+.picks b{font-size:14px}
+.pickval{font:12px var(--mono);color:var(--amber)}
+.pickwhy{font-size:11.5px;line-height:1.45;color:var(--dim)}
+.picknet{font:12px var(--mono);color:var(--green);margin-top:auto}
