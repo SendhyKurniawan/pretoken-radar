@@ -4,6 +4,7 @@
 //
 // Outside the grader's container: mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../input/snapshot.json
 
+import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,8 +50,10 @@ if (issue !== null) {
 }
 
 mkdirSync(out, { recursive: true });
-writeFileSync(join(out, 'board.json'), `${JSON.stringify({ rows: board })}\n`);
-writeFileSync(join(out, 'data.js'), dataScript(snapshot, board, fit));
+const boardText = `${JSON.stringify({ rows: board })}\n`;
+const checksum = createHash('sha256').update(boardText).digest('hex');
+writeFileSync(join(out, 'board.json'), boardText);
+writeFileSync(join(out, 'data.js'), dataScript(snapshot, board, fit, checksum));
 
 function copyFiles(from: string, to: string): string[] {
   if (!existsSync(from)) return [];
@@ -78,5 +81,5 @@ writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: TEX
 
 process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} watchlisted, ${board.length} pre-token rows ranked, ${fit.live_size} live peers fitted\n` +
-    `token radar: held-out miss x${fit.miss_x}, within x3 ${fit.within_x3}%; wrote board.json, data.js, dashboard/ (${readdirSync(join(out, 'dashboard')).length} files), screenshots/ (${shots.length}) and dossier.json\n`,
+    `token radar: held-out miss x${fit.miss_x} (flat x${fit.flat_miss_x}), brier ${fit.brier} (base ${fit.flat_brier}), kept ${fit.kept.join(', ')}; wrote board.json, data.js, dashboard/ (${readdirSync(join(out, 'dashboard')).length} files), screenshots/ (${shots.length}) and dossier.json\n`,
 );

@@ -4,39 +4,47 @@
 
 # Pre-Token Radar
 
-A dashboard of the protocols in DefiLlama's sealed snapshot that record no token, ranked by what the
-market already pays per dollar of TVL in each protocol's own category, with a farm plan and a costed
+A dashboard of the protocols in DefiLlama's sealed snapshot that record no token, ranked by what a token
+would be worth if the record stayed as it is - what the market already pays per dollar of TVL in the
+protocol's own category, times the launch odds its peers' record implies - with a farm plan, a cost and a
 verdict on every row.
 
 Entered in [make.fun's best token launch radar bounty](https://make.fun/bounty/token-radar-01).
 
 ## What it does
 
-- `main.ts` reads `/input/snapshot.json`, fits the value model on the snapshot's own 128 live-token
-  protocols, ranks all 342 pre-token protocols, writes `board.json` and `data.js`, copies `dashboard/`
-  and `screenshots/` to `/output`, then writes `dossier.json` with `vendor/makefun-board.ts`.
-- `lib/model.ts` holds the model: `implied = tvl_usd x shrunk category market multiple x growth factor x
-  age-band factor`. Every constant is measured at run time from the snapshot; no name is special-cased.
-- `dashboard/` is a static page with no framework and no network: a filterable, sortable board with a
-  detail view per protocol, the arithmetic behind each number and the model's own held-out record.
+- `main.ts` reads `/input/snapshot.json`, fits the model on the snapshot's own 128 live-token protocols,
+  ranks all 342 pre-token protocols, writes `board.json` and `data.js`, copies `dashboard/` and
+  `screenshots/` to `/output`, then writes `dossier.json` with `vendor/makefun-board.ts`.
+- `lib/model.ts` holds the model and its two held-out tests: every value term is fitted on one part of the
+  live peers and scored on another, both ways, plus a blind split on listing date, and a term that fails is
+  printed as tested and dropped.
+- `dashboard/` is a static page with no framework and no network: a two-pane board with tier, lane,
+  deposit and horizon controls, a detail pane showing the whole arithmetic and a costed farm plan, and a
+  protocol accounting ledger for all 758 protocols that must add up before the page loads.
 
 ## The model, in short
 
 1. **Multiple**: the median market cap per dollar of TVL among live tokens in the protocol's category,
-   shrunk toward the snapshot-wide median by the category's peer count, kept inside 0.02x-20x.
-2. **Growth**: `1 + clamp(change_7d, -50, 50) / 100 x 0.3`.
-3. **Maturity**: the measured median multiple of the protocol's age band (under 1y, 1-3y, 3y+, unknown)
-   divided by the snapshot median.
-4. **Implied value**: `round(tvl_usd x multiple x growth x maturity)`, capped at 100 trillion.
+   shrunk toward the snapshot-wide median by the category's peer count, kept inside 0.02x-20x, with the
+   peer P25-P75 printed as a range on every row.
+2. **Size curve**: the same median by TVL band, divided by the snapshot median - a large TVL is priced thinner.
+3. **Launch odds**: the share of protocols listed at least as long ago that now record a token, shrunk to
+   the snapshot base rate (55% here), with a category and a 7-day growth tilt. The odds are the peers'
+   record; they are not a forecast.
+4. **Growth**: `1 + clamp(change_7d, -50, 50) / 100 x 0.3`, held in on the criterion's word and tested anyway.
+5. **Implied value**: `round(tvl_usd x multiple x size x odds x growth)`, capped at 100 trillion.
 
-The model is fitted on one half of the live set and scored on the other, twice, and both misses are
-written into `data.js` and shown on the page. On this snapshot it misses by about 4.7x the median and
-lands within 3x on 36.7% of protocols, against 5.4x for a flat multiple: a category multiple is a weak
-predictor and the board says so.
+Each half of the live set is fitted and the other half scored, twice, and both misses are written into
+`data.js` and shown on the page. On this snapshot the model misses by about 4.3x the median against 4.9x
+for a flat multiple, and its launch odds score a Brier of 0.22 against 0.25 for the base rate: weak, and
+the board says so rather than claiming precision. The printed P25-P75 band held only 52-58% of held-out
+actuals, which the page also states.
 
-Protocols whose record carries a token are set aside as the market's own values. Wrapped, staked and
-bridged copies and versioned pools are put in their own lanes, so the front of the board is protocols a
-token could still be issued for.
+Protocols whose record carries a token are set apart as the market's own values, in one named group each.
+Wrapped, staked and bridged copies and versioned pools are in their own lanes, so the front of the board
+is protocols a token could still be issued for. The watchlist is the floor and never the ceiling: all 40
+are on the board, plus 302 protocols the list leaves out.
 
 ## Run it
 
@@ -44,16 +52,16 @@ token could still be issued for.
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../input/snapshot.json
 ```
 
-Node 22.18 or later. Nothing is installed: standard library only.
+Node 22.18 or later. Nothing is installed: standard library only. Two runs are byte-identical.
 
 ## Files
 
 | path | what it is |
 | --- | --- |
-| `main.ts` | the program: snapshot in, `/output` out |
-| `lib/model.ts` | the fit, the value model, the farm plans, the board and its gate checks |
-| `dashboard/index.html`, `app.css`, `app.js` | the page: board, filters, detail view, model card |
-| `screenshots/` | board, detail view and filtered view captures |
+| `main.ts` | the program: snapshot in, `/output` out, one board hash for the page's checks |
+| `lib/model.ts` | the fit, the terms table, the odds, the ledger, the costed farm plans |
+| `dashboard/index.html`, `app.css`, `app.js` | the page: board, filters, detail pane, model card |
+| `screenshots/` | board, farm-tier view and the model evidence |
 | `vendor/makefun-board.ts` | make.fun's vendored `buildDossier`, unmodified |
 | `LICENSE` | MIT |
 
