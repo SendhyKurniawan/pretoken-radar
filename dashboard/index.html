@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pre-Token Radar: what a protocol's token would be worth, and how to farm it</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#board">Skip to the board</a>
+<header class="top">
+  <div class="brand">
+    <span class="pulse" aria-hidden="true"></span>
+    <div>
+      <h1>Pre-Token Radar</h1>
+      <p class="sub">Every protocol in the snapshot that records no token, ranked by what the market pays per dollar of TVL in its own category.</p>
+    </div>
+  </div>
+  <div id="integrity" class="strip" aria-label="snapshot integrity"></div>
+</header>
+<main id="board" tabindex="-1" aria-busy="true">
+  <form class="controls" id="controls" role="search">
+    <label class="grow"><span>Search protocol, category or chain</span>
+      <input id="q" type="search" autocomplete="off" placeholder="lending, Arbitrum, Aave..."></label>
+    <label><span>Lane</span><select id="lane">
+      <option value="pre-token">Real pre-token</option>
+      <option value="all">All pre-token records</option>
+      <option value="wrapped-staked">Wrapped or staked copies</option>
+      <option value="versioned-pool">Versioned pools</option>
+      <option value="live">Already trading</option>
+    </select></label>
+    <label><span>Category</span><select id="category"><option value="all">All categories</option></select></label>
+    <label><span>Sort</span><select id="sort">
+      <option value="value">Implied value</option>
+      <option value="tvl">TVL</option>
+      <option value="growth">7d growth</option>
+      <option value="age">Age without a token</option>
+      <option value="multiple">Peer multiple</option>
+      <option value="rank">Board rank</option>
+    </select></label>
+    <label class="check"><input id="watched" type="checkbox"><span>Watchlist only</span></label>
+  </form>
+  <p class="count" id="count" aria-live="polite"></p>
+  <div class="tablewrap">
+    <table id="table">
+      <thead><tr>
+        <th scope="col" class="num">#</th><th scope="col">Protocol</th><th scope="col" class="num">TVL</th>
+        <th scope="col" class="num">7d</th><th scope="col" class="num">No token for</th><th scope="col" class="num">Market multiple</th>
+        <th scope="col" class="num">Implied value</th><th scope="col" class="num">Farm time</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <section id="detail" class="detail" hidden></section>
+  <section class="model">
+    <h2>How the number is made</h2>
+    <p id="modelhead" class="lede"></p>
+    <ol class="formula" id="formula"></ol>
+    <p id="fitnote" class="note"></p>
+    <table class="fit"><caption>Held-out test on the snapshot's own live-token peers</caption>
+      <thead><tr><th scope="col">Fit half</th><th scope="col">Missed by (median)</th><th scope="col">Flat multiple missed by</th><th scope="col">Within 3x</th></tr></thead>
+      <tbody id="fitrows"></tbody></table>
+    <h2>What the radar is not</h2>
+    <p class="note">The snapshot is one fetch of DefiLlama's public record, so no figure here moves. A protocol that <em>records</em> no token may still have one its record does not carry, and WBTC, staked ETH forms and USDT0 sit in the wrapped lane because a token already trades for each. Implied value is this entry's own claim and never make.fun's, and nothing here is investment advice.</p>
+  </section>
+</main>
+<script src="../data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
