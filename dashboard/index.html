@@ -13,7 +13,7 @@
     <span class="pulse" aria-hidden="true"></span>
     <div>
       <h1>Pre-Token Radar</h1>
-      <p class="sub" id="lede">Every protocol in the snapshot that records no token, ranked by implied value if it launches.</p>
+      <p class="sub" id="lede">Every protocol in the snapshot that records no token, ranked by what farming it pays an hour at the plan on screen, with the value if a token launches beside it.</p>
       <p class="src" id="src"></p>
     </div>
   </div>
@@ -70,7 +70,7 @@
     <div class="tablewrap">
       <table id="table">
         <thead><tr>
-          <th scope="col" class="num" data-sort="rank" title="sort by rank">#</th><th scope="col" data-sort="name" title="sort by name">Protocol</th><th scope="col" class="num" data-sort="tvl" title="sort by TVL">TVL</th>
+          <th scope="col" class="num" data-sort="rank" title="ranked by expected dollars an hour; sort by rank">#</th><th scope="col" data-sort="name" title="sort by name">Protocol</th><th scope="col" class="num" data-sort="tvl" title="sort by TVL">TVL</th>
           <th scope="col" class="num" data-sort="growth" title="sort by 7-day change">7d</th><th scope="col" class="num" data-sort="age" title="sort by time with no token">No token,</th><th scope="col" class="num" data-sort="odds" title="sort by launch odds">Odds</th>
           <th scope="col" class="num">If it launches</th><th scope="col" class="num">Implied value</th>
           <th scope="col" class="num">P25-P75</th><th scope="col">Verdict</th><th scope="col" class="num" data-sort="worth" title="sort by net per hour">Net / hour</th>
@@ -93,7 +93,7 @@
       live peers and scores the other, both ways. The blind test fits the earliest-listed 35% and scores the
       latest 35%, and the reverse, so a term that only memorises the snapshot fails one of them.</p>
     <table class="fit"><caption>Median miss (lower is better) and launch-odds Brier score</caption>
-      <thead><tr><th scope="col">Term, added in order</th><th scope="col" class="num">Leave-out</th><th scope="col" class="num">Blind</th><th scope="col">Test</th><th scope="col">Outcome</th></tr></thead>
+      <thead><tr><th scope="col">Term, added in order</th><th scope="col" class="num">Leave-out miss</th><th scope="col" class="num">Blind miss</th><th scope="col" class="num">Brier</th><th scope="col">Outcome</th></tr></thead>
       <tbody id="termrows"></tbody></table>
 
     <h3>Is the printed P25-P75 band honest?</h3>

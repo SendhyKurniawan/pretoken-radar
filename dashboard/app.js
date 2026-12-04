@@ -35,6 +35,12 @@
   }
   var clamp = function (v, lo, hi) { return Math.min(hi, Math.max(lo, v)); };
 
+  // Round trip as a share of the position: a pool charges twice, a lending or prediction deposit mostly gas.
+  var exitFee = function (c) { c = (c || '').toLowerCase(); return /dex|yield|leveraged farm|basis/.test(c) ? 0.006 : /bridge|perpetual|derivative/.test(c) ? 0.002 : 0; };
+
+  // What a launch would pay per $1,000 deployed: the odds times a tenth of the implied value, spread over TVL.
+  function claim(r) { return Math.round(r.model.odds * r.implied_value_usd * 1000 / Math.max(1, r.tvl_usd) * 0.1); }
+
   // The position's own economics, recomputed here so the controls move the verdict with the figures.
   function econ(r) {
     var deposit = state.deposit === 'plan' ? Math.round(clamp(r.tvl_usd * 0.0002, 1000, 25000))
@@ -42,7 +48,7 @@
     var minutes = 80;
     var dropShare = clamp(r.change_7d === null ? 0 : r.change_7d, -50, 50) / 100 * (state.horizon / 52) * 0.5;
     var drop = Math.round(dropShare * deposit);
-    var fees = Math.round(deposit * 0.006);
+    var fees = Math.round(deposit * exitFee(r.category));
     var gas = 3;
     var tbill = Math.round(deposit * 0.04 * (minutes / (365 * 24 * 60)));
     var net = drop - fees - gas - tbill;
@@ -89,6 +95,7 @@
       li.setAttribute('data-slug', r.slug);
       li.appendChild(el('b', '', r.name));
       li.appendChild(el('span', 'pickval', usd(r.implied_value_usd) + ' implied, ' + Math.round(r.model.odds * 100) + '% odds'));
+      li.appendChild(el('span', 'pickclaim', usd(claim(r)) + ' claim per $1k if it launches'));
       li.appendChild(el('span', 'pickwhy', why(r)));
       li.appendChild(el('span', 'picknet', (e.perHour >= 0 ? '+' : '−') + '$' + Math.abs(e.perHour).toFixed(2) + ' / hour'));
       ul.appendChild(li);
@@ -242,7 +249,8 @@
   function render() {
     var list = shown();
     rowsEl.textContent = '';
-    $('count').textContent = list.length + ' of ' + (state.lane === 'live' ? D.live.length : D.rows.length) + ' protocols in this view, sorted by ' + state.sort + (state.sort === 'rank' ? ', low to high' : state.dir === 1 ? ', ascending' : ', descending') + '. Click a column head to sort.';
+    $('count').textContent = list.length + ' of ' + (state.lane === 'live' ? D.live.length : D.rows.length) + ' protocols in this view, sorted by '
+      + (state.sort === 'rank' ? 'expected dollars an hour at the plan, best first' : state.sort + (state.dir === 1 ? ', ascending' : ', descending')) + '. Click a column head to sort.';
     if (list.length === 0) {
       var tr = el('tr'), td = el('td', 'empty', 'No protocol matches. Clear the search or widen the lane.');
       td.colSpan = 11; tr.appendChild(td); rowsEl.appendChild(tr);
@@ -323,6 +331,7 @@
     big.appendChild(el('b', '', usd(r.implied_value_usd)));
     big.appendChild(el('span', 'note', ' implied, range ' + usd(r.range.low) + ' to ' + usd(r.range.high)));
     detail.appendChild(big);
+    detail.appendChild(el('p', 'claim', 'If it launches, that implies about ' + usd(claim(r)) + ' of claim per $1,000 deployed at these odds: a tenth of the implied value, spread over the protocol\'s TVL. That is what a farm is waiting for; the plan box below prices the wait.'));
 
     detail.appendChild(el('h3', '', 'How the value is built'));
     var dl = el('dl', 'kv');
@@ -358,7 +367,7 @@
     kv(ed, 'net per hour', (e.perHour >= 0 ? '+' : '−') + '$' + Math.abs(e.perHour).toFixed(2), e.perHour >= 0 ? 'up' : 'down');
     if (e.breakeven > 0) kv(ed, 'breaks even at', usd(e.breakeven) + ' launch mcap');
     econBox.appendChild(ed);
-    econBox.appendChild(el('p', 'note', 'Drop is ' + (e.dropShare * 100).toFixed(1) + '% of the deposit over ' + state.horizon + ' weeks, half of the 7-day move held steady (' + (r.change_7d === null ? 'unreported' : pct(r.change_7d)) + '). Fees are 0.3% in and out, gas $3, and the deposit displaces a 4% T-bill over ' + e.minutes + ' minutes of work.'));
+    econBox.appendChild(el('p', 'note', 'Drop is ' + (e.dropShare * 100).toFixed(1) + '% of the deposit over ' + state.horizon + ' weeks, half of the 7-day move held steady (' + (r.change_7d === null ? 'unreported' : pct(r.change_7d)) + '). Fees are ' + (exitFee(r.category) > 0 ? (exitFee(r.category) * 100).toFixed(1) + '% round trip' : 'none (gas only)') + ', gas $3, and the deposit displaces a 4% T-bill over ' + e.minutes + ' minutes of work.'));
     var ch = el('p', 'verdict-chip big ' + e.verdict.toLowerCase(), e.verdict);
     econBox.appendChild(ch);
     detail.appendChild(econBox);
@@ -418,13 +427,16 @@
     $('livesize').textContent = String(D.fit.live_size);
     $('modelhead').textContent = 'Implied value = TVL x the category peer multiple x the size curve x the launch odds x the 7-day growth factor. The multiple is what the market already pays per dollar of TVL among the category\'s live peers, shrunk toward the snapshot median of ' + D.fit.global_median.toFixed(3) + 'x. The odds come from the peers\' record, not a forecast.';
     var steps = [
-      'multiple = shrunk category median of mcap / TVL among live peers (' + D.fit.constants.shrinkage + ' peers of shrinkage, kept inside ' + D.fit.constants.multiple_floor + 'x-' + D.fit.constants.multiple_cap + 'x)',
+      'multiple = the category median of mcap / TVL among its live peers, shrunk toward the snapshot median by the credibility weight n / (n + ' + D.fit.constants.shrinkage + '), then kept above ' + D.fit.constants.multiple_floor + 'x and below the live p95 of ' + D.fit.ratio_cap.toFixed(2) + 'x',
       'size curve = the same median by TVL band, divided by the snapshot median',
       'odds = share of protocols listed at least as long ago that record a token, shrunk to the base rate of ' + Math.round(D.fit.base_rate * 100) + '%, with category, size and growth tilts',
       'growth = 1 + clamp(change_7d, -50, 50) / 100 x ' + D.fit.constants.growth_weight,
       'implied = round(tvl_usd x multiple x size x odds x growth), capped at 100 trillion, with the peer P25-P75 around it'
     ];
     for (var k = 0; k < steps.length; k++) { var li = el('li'); li.appendChild(el('code', '', steps[k])); $('formula').appendChild(li); }
+    var cl = el('li');
+    cl.appendChild(el('code', '', 'claim per $1k = odds x implied / TVL x 1000 x 0.1, what a launch would have to pay a farm of that size'));
+    $('formula').appendChild(cl);
     var cov = D.fit.coverage;
     for (var c = 0; c < cov.length; c++) {
       var cv = cov[c], cr = el('tr');
@@ -442,9 +454,9 @@
     for (var t = 0; t < D.fit.terms.length; t++) {
       var f = D.fit.terms[t], tr = el('tr');
       tr.appendChild(el('td', '', f.term));
-      tr.appendChild(el('td', 'num', f.metric === 'miss' ? 'x' + f.leave_out : f.leave_out.toFixed(3) + ' brier'));
-      tr.appendChild(el('td', 'num', f.metric === 'miss' ? 'x' + f.blind : f.blind.toFixed(3) + ' brier'));
-      tr.appendChild(el('td', '', f.metric));
+      tr.appendChild(el('td', 'num', 'x' + f.leave_out));
+      tr.appendChild(el('td', 'num', 'x' + f.blind));
+      tr.appendChild(el('td', 'num', f.metric === 'brier' ? f.brier.toFixed(3) : '—'));
       tr.appendChild(el('td', f.kept ? 'up' : 'down', f.kept ? 'kept' : 'tested, not kept'));
       tr.title = f.note;
       if (!f.kept) tr.lastChild.textContent = 'tested, not kept';

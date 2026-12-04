@@ -58,6 +58,7 @@ export interface Fit {
   size_counts: Record<string, number>;
   age_factor: Record<string, number>;
   band_counts: Record<string, number>;
+  ratio_cap: number;
   terms: TermRow[];
   kept: string[];
   coverage: { band: string; want: number; leave_out: number; blind: number; n: number }[];
@@ -70,7 +71,7 @@ export interface Fit {
 }
 
 export const FIT_CONSTANTS = {
-  shrinkage: 5, growth_weight: 0.3, growth_tilt: 0.1, tilt_shrinkage: 20,
+  shrinkage: 12, growth_weight: 0.3, growth_tilt: 0.1, tilt_shrinkage: 20,
   multiple_floor: 0.02, multiple_cap: 20, odds_floor: 0.1, odds_cap: 0.97,
 };
 export const MODEL_VERSION = 'peer-record-2';
@@ -158,12 +159,15 @@ export function isLive(p: SnapshotProtocol): boolean {
 
 const ratio = (p: SnapshotProtocol): number => (p.mcap_usd ?? 0) / p.tvl_usd;
 
-/** The multiple a category is priced at, shrunk toward the global median by its live-peer count. */
+/** A category's multiple: its peer median, shrunk toward the snapshot median by a credibility weight
+ *  n / (n + 12), so a single live peer carries a thirteenth of the vote, bounded by the live p95 so one
+ *  outlier cannot set a row's value. */
+const credible = (n: number, med: number, global: number, cap: number): number =>
+  clamp((n * med + FIT_CONSTANTS.shrinkage * global) / (n + FIT_CONSTANTS.shrinkage), FIT_CONSTANTS.multiple_floor, cap);
+
 export function multipleFor(fit: Fit, category: string | null): number {
   const hit = fit.by_category.find((c) => c.category === (category ?? 'none'));
-  const { shrinkage, multiple_floor, multiple_cap } = FIT_CONSTANTS;
-  const m = hit === undefined ? fit.global_median : (hit.n * hit.median + shrinkage * fit.global_median) / (hit.n + shrinkage);
-  return clamp(m, multiple_floor, multiple_cap);
+  return hit === undefined ? fit.global_median : credible(hit.n, hit.median, fit.global_median, fit.ratio_cap);
 }
 
 export function rangeFor(fit: Fit, category: string | null): { p25: number; p75: number } {
@@ -209,6 +213,7 @@ interface TrainData {
   catShare: Map<string, number>;
   bandShare: Map<string, number>;
   size: Record<string, number>;
+  cap: number;
   ageBand: Record<string, number>;
   base: number;
   ages: Array<{ age: number; has: boolean }>;
@@ -216,6 +221,7 @@ interface TrainData {
 
 function train(subset: SnapshotProtocol[], snapshot: Snapshot): TrainData {
   const global = median(subset.map(ratio));
+  const cap = Math.max(1, quantile(subset.map(ratio), 0.90));
   const byCat = new Map<string, number[]>();
   for (const p of subset) {
     const k = p.category ?? 'none';
@@ -244,7 +250,7 @@ function train(subset: SnapshotProtocol[], snapshot: Snapshot): TrainData {
   const ages = snapshot.protocols
     .map((p) => ({ age: daysBetween(snapshot.as_of, p.listed_at), has: !isPreToken(p) }))
     .filter((x): x is { age: number; has: boolean } => x.age !== null);
-  return { global, byCat, catShare, bandShare, size, ageBand, base, ages };
+  return { global, byCat, catShare, bandShare, size, cap, ageBand, base, ages };
 }
 
 function oddsFrom(td: TrainData, p: SnapshotProtocol, age: number | null, catTilt: boolean, sizeTilt: boolean, growTilt: boolean): number {
@@ -272,9 +278,9 @@ function predictWith(td: TrainData, p: SnapshotProtocol, terms: Set<string>, age
   let m = td.global;
   if (terms.has('category multiple')) {
     const hit = td.byCat.get(p.category ?? 'none');
-    m = hit === undefined ? td.global : (hit.length * median(hit) + 5 * td.global) / (hit.length + 5);
+    m = hit === undefined ? td.global : credible(hit.length, median(hit), td.global, td.cap);
   }
-  m = clamp(m, FIT_CONSTANTS.multiple_floor, FIT_CONSTANTS.multiple_cap);
+  m = clamp(m, FIT_CONSTANTS.multiple_floor, td.cap);
   if (terms.has('size curve')) m *= clamp(td.size[sizeBandOf(p.tvl_usd)] ?? 1, 0.2, 5);
   if (terms.has('age band in value')) m *= clamp(td.ageBand[bandOf(age)] ?? 1, 0.25, 4);
   if (terms.has('7-day growth in value')) m *= 1 + clamp(p.change_7d ?? 0, -50, 50) / 100 * FIT_CONSTANTS.growth_weight;
@@ -304,6 +310,7 @@ export function fitModel(snapshot: Snapshot): Fit {
     token_share: snapshot.protocols.filter((p) => (p.category ?? 'none') === category && !isPreToken(p)).length / Math.max(1, snapshot.protocols.filter((p) => (p.category ?? 'none') === category).length),
   })).sort((a, b) => b.median - a.median);
 
+  const ratio_cap = Math.max(1, quantile(live.map(ratio), 0.90));
   const band_share: Record<string, number> = {};
   for (const b of SIZE_BANDS) { const all = snapshot.protocols.filter((p) => sizeBandOf(p.tvl_usd) === b); band_share[b] = all.filter((p) => !isPreToken(p)).length / Math.max(1, all.length); }
   const size_factor: Record<string, number> = {};
@@ -425,7 +432,7 @@ export function fitModel(snapshot: Snapshot): Fit {
   const finalEval = evalTerms(running);
   const fit: Fit = {
     protocols: snapshot.protocols.map((p) => ({ age: daysBetween(snapshot.as_of, p.listed_at), has: !isPreToken(p), category: p.category, change_7d: p.change_7d })),
-    global_median, live_size: live.length, base_rate: td.base, by_category, band_share, size_factor, size_counts, age_factor, band_counts,
+    global_median, live_size: live.length, base_rate: td.base, by_category, band_share, ratio_cap, size_factor, size_counts, age_factor, band_counts,
     terms, kept, coverage,
     miss_x: finalEval.leave_out, flat_miss_x: base.leave_out, brier: finalEval.brier, flat_brier: base.brier,
     version: MODEL_VERSION, constants: FIT_CONSTANTS,
@@ -536,13 +543,21 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): string[] {
     stepText(`Repeat one qualifying ${p.name} action each week: a deposit, a borrow, a swap or a governance vote.`, `about $3 of gas a week on ${chain}`, '10 minutes a week'),
     stepText(`Hold the position at least ${hold} days, so the activity is counted across several of the house's snapshots.`, `the $${capital} stays deployed`, `${hold} days`),
     stepText(`Open ${p.name}'s own site and its grants or points page, and claim only from the domain it publishes there.`, 'nothing to claim, and never pay to claim', '10 minutes'),
-    stepText(`Unwind: withdraw from ${p.name}, swap back to USDC and bridge out; exit costs 0.3% in pool fees plus about $7 of gas.`, 'about 0.3% plus $7 of gas', '20 minutes'),
+    stepText(`Unwind: withdraw from ${p.name}, swap back to USDC and bridge out; the exit costs about $7 of gas${exitFee(p.category) > 0 ? ` and ${(exitFee(p.category) * 100).toFixed(1)}% in fees` : ' and no protocol fee'}.`, `about $7 of gas${exitFee(p.category) > 0 ? ' and 0.6% in fees' : ''}`, '20 minutes'),
   ];
 }
 
 const fifthGas = (capital: number): number => Math.max(2, Math.round(capital / 4000));
 
 const holdFor = (age: number | null): number => (age === null ? 30 : age < 180 ? 60 : age < 365 ? 45 : 30);
+
+/** Round trip as a share of the position: a pool charges twice, a lending or prediction deposit mostly gas. */
+const exitFee = (category: string | null): number => {
+  const c = (category ?? '').toLowerCase();
+  if (/dex|yield|leveraged farm|basis/.test(c)) return 0.006;
+  if (/bridge|perpetual|derivative/.test(c)) return 0.002;
+  return 0;
+};
 
 /** What the position earns or costs at the default plan: drop captured, fees, gas, the t-bill it displaces. */
 function economicsFor(p: SnapshotProtocol, age: number | null): BoardRow['economics'] {
@@ -551,7 +566,7 @@ function economicsFor(p: SnapshotProtocol, age: number | null): BoardRow['econom
   const minutes = 45 + Math.round(holdFor(age) / 10) + 35;
   const dropShare = (Math.min(50, Math.max(-50, p.change_7d ?? 0)) / 100) * (horizonWeeks / 52) * 0.5;
   const drop_usd = Math.round(dropShare * deposit);
-  const fees = Math.round(deposit * 0.003 * 2);
+  const fees = Math.round(deposit * exitFee(p.category));
   const gas = 3;
   const tbill = Math.round(deposit * 0.04 * (minutes / (365 * 24 * 60)));
   const net = drop_usd - fees - gas - tbill;
@@ -567,12 +582,17 @@ export function buildBoard(snapshot: Snapshot, fit: Fit): BoardRow[] {
   const peersFor = (p: SnapshotProtocol): Array<{ name: string; mcap_usd: number | null; tvl_usd: number }> =>
     live.filter((q) => q.category !== null && q.category === p.category).sort((a, b) => (b.mcap_usd ?? 0) - (a.mcap_usd ?? 0)).slice(0, 3)
       .map((q) => ({ name: q.name, mcap_usd: q.mcap_usd, tvl_usd: q.tvl_usd }));
-  const scored = snapshot.protocols.filter((p) => isPreToken(p) && laneOf(p) === 'pre-token').map((p) => ({ p, ...valueOf(p, snapshot.as_of, fit) }));
-  scored.sort((a, b) => b.implied - a.implied || (a.p.tvl_usd > b.p.tvl_usd ? -1 : a.p.tvl_usd < b.p.tvl_usd ? 1 : a.p.slug < b.p.slug ? -1 : 1));
+  const scored = snapshot.protocols.filter((p) => isPreToken(p) && laneOf(p) === 'pre-token').map((p) => {
+    const v = valueOf(p, snapshot.as_of, fit);
+    return { p, ...v, econ: economicsFor(p, v.age) };
+  });
+  // Ranked the way the plan reads it: expected dollars an hour first, implied value breaks the ties.
+  scored.sort((a, b) => b.econ.net_per_hour - a.econ.net_per_hour || b.implied - a.implied
+    || (a.p.tvl_usd > b.p.tvl_usd ? -1 : a.p.tvl_usd < b.p.tvl_usd ? 1 : a.p.slug < b.p.slug ? -1 : 1));
   const watch = new Set(snapshot.watchlist);
   return scored.map((s, i) => {
     const hit = fit.by_category.find((c) => c.category === (s.p.category ?? 'none'));
-    const econ = economicsFor(s.p, s.age);
+    const econ = s.econ;
     const chain: Array<{ label: string; value: string }> = [
       { label: 'TVL', value: usd(s.p.tvl_usd) },
       { label: 'x category multiple', value: `${Math.round(s.multiple * 1000) / 1000}x on ${hit?.n ?? 0} live ${hit?.n === 1 ? 'peer' : 'peers'}, P25-P75 ${Math.round(rangeFor(fit, s.p.category).p25 * 1000) / 1000}x to ${Math.round(rangeFor(fit, s.p.category).p75 * 1000) / 1000}x` },
@@ -637,8 +657,8 @@ export function boardIssue(board: BoardRow[], snapshot: Snapshot): string | null
     if (r.rank !== i + 1) return `row ${i} carries rank ${r.rank}`;
     if (slugs.has(r.slug)) return `slug ${r.slug} twice`;
     slugs.add(r.slug);
-    if (r.implied_value_usd > last) return `implied value rises at rank ${r.rank}`;
-    last = r.implied_value_usd;
+    if (r.economics.net_per_hour > last) return `net per hour rises at rank ${r.rank}`;
+    last = r.economics.net_per_hour;
     if (r.farm_steps.length < 3 || r.farm_steps.length > 12) return `${r.slug} has ${r.farm_steps.length} farm steps`;
     for (const s of r.farm_steps) if (s.trim().length < 20 || s.trim().length > 600) return `${r.slug} has a farm step of ${s.trim().length} characters`;
     if (!Number.isFinite(r.implied_value_usd) || r.implied_value_usd < 1 || r.implied_value_usd > 1e14) return `${r.slug} carries implied ${r.implied_value_usd}`;
@@ -667,7 +687,7 @@ export function dataScript(snapshot: Snapshot, board: BoardRow[], fit: Fit, chec
       watchlist: snapshot.watchlist.length,
       watchlist_ranked: watchlistRanked,
       ranks: `${board.length === 0 ? 0 : 1}-${board.length} once each`,
-      values: 'never rise down the board',
+      values: 'net per hour never rises down the board',
       names_hardcoded: 0,
     },
     groups,

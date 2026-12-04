@@ -4,10 +4,10 @@
 
 # Pre-Token Radar
 
-A dashboard of the protocols in DefiLlama's sealed snapshot that record no token, ranked by what a token
-would be worth if the record stayed as it is - what the market already pays per dollar of TVL in the
-protocol's own category, times the launch odds its peers' record implies - with a farm plan, a cost and a
-verdict on every row.
+A dashboard of the protocols in DefiLlama's sealed snapshot that record no token, ranked by what farming
+the row pays an hour at the house plan, with the value if a token launches shown beside that ranking: what
+the market already pays per dollar of TVL in the protocol's own category, times the launch odds its peers'
+record implies. Every row carries a costed farm plan, a net figure and a verdict.
 
 Entered in [make.fun's best token launch radar bounty](https://make.fun/bounty/token-radar-01).
 
@@ -37,7 +37,7 @@ Entered in [make.fun's best token launch radar bounty](https://make.fun/bounty/t
 5. **Implied value**: `round(tvl_usd x multiple x size x odds x growth)`, capped at 100 trillion.
 
 Each half of the live set is fitted and the other half scored, twice, and both misses are written into
-`data.js` and shown on the page. On this snapshot the model misses by 4.17x the median against 4.88x for a flat multiple, and its launch
+`data.js` and shown on the page. On this snapshot the model misses by 4.08x the median against 4.88x for a flat multiple, and its launch
 odds score a Brier of 0.2156 against 0.2479 for the base rate: weak, and the board says so rather than
 claiming precision. The printed P25-P75 band held 52-58% of held-out actuals against the 50% it should
 hold, and a P10-P90 band held 79-82% against 80%: the page prints all three widths.
