@@ -80,7 +80,7 @@
     var colors = ['#54d6c3', '#3f9d8f', '#2f7568', '#c8a15a', '#7d6b3f', '#8f7bd8', '#6455a8', '#5aa66b', '#3f7549', '#5f81b5', '#44536b'];
     var total = D.checks.groups_total;
     $('ledgernote').textContent = 'All ' + total + ' protocols in the snapshot, in exactly one group each. '
-      + D.rows.length + ' are ranked on the board because their record carries no token and stands alone; the rest already carry one, in a copy, or in a bridge.';
+      + D.rows.length + ' are ranked on the board because their record carries no token and stands alone; wrapped, staked and versioned copies and every protocol whose token already trades sit in the groups around them, out of the ranking.';
     for (var k = 0; k < D.groups.length; k++) {
       var g = D.groups[k];
       if (g.n === 0) continue;

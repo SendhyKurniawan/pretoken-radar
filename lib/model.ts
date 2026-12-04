@@ -520,7 +520,7 @@ export function buildBoard(snapshot: Snapshot, fit: Fit): BoardRow[] {
   const peersFor = (p: SnapshotProtocol): Array<{ name: string; mcap_usd: number | null; tvl_usd: number }> =>
     live.filter((q) => q.category !== null && q.category === p.category).sort((a, b) => (b.mcap_usd ?? 0) - (a.mcap_usd ?? 0)).slice(0, 3)
       .map((q) => ({ name: q.name, mcap_usd: q.mcap_usd, tvl_usd: q.tvl_usd }));
-  const scored = snapshot.protocols.filter(isPreToken).map((p) => ({ p, ...valueOf(p, snapshot.as_of, fit) }));
+  const scored = snapshot.protocols.filter((p) => isPreToken(p) && laneOf(p) === 'pre-token').map((p) => ({ p, ...valueOf(p, snapshot.as_of, fit) }));
   scored.sort((a, b) => b.implied - a.implied || (a.p.tvl_usd > b.p.tvl_usd ? -1 : a.p.tvl_usd < b.p.tvl_usd ? 1 : a.p.slug < b.p.slug ? -1 : 1));
   const watch = new Set(snapshot.watchlist);
   return scored.map((s, i) => {
