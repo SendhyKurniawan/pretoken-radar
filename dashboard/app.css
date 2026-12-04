@@ -11,7 +11,7 @@ body{background:var(--ink);color:var(--text);font:14px/1.45 var(--sans);-webkit-
 a.skip{position:absolute;left:-9999px}
 a.skip:focus{left:16px;top:12px;background:var(--amber);color:#10151d;padding:8px 12px;border-radius:6px;z-index:9}
 .top{display:flex;flex-wrap:wrap;gap:20px;justify-content:space-between;align-items:flex-start;padding:20px 28px 14px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#0f1622,#0c1017)}
-.brand{display:flex;gap:14px;align-items:flex-start;max-width:640px}
+.brand{display:flex;gap:14px;align-items:flex-start;max-width:600px}
 .pulse{width:10px;height:10px;margin-top:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 5px #ffb64826;animation:pulse 2.6s infinite ease-out;flex:none}
 @keyframes pulse{0%{box-shadow:0 0 0 0 #ffb64859}70%{box-shadow:0 0 0 12px #ffb64800}100%{box-shadow:0 0 0 0 #ffb64800}}
 h1{margin:0;font-size:24px;letter-spacing:-.4px;font-weight:650}
@@ -19,15 +19,15 @@ h1{margin:0;font-size:24px;letter-spacing:-.4px;font-weight:650}
 .src{margin:4px 0 0;color:var(--faint);font:11.5px var(--mono)}
 h2{font-size:15px;margin:20px 0 8px;letter-spacing:.2px}
 h3{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--faint);margin:16px 0 6px}
-.tiles{display:grid;grid-template-columns:repeat(7,minmax(96px,1fr));gap:8px;max-width:940px;flex:1 1 560px}
-.tile{border:1px solid var(--line);border-radius:8px;background:#0f1622;padding:8px 10px}
+.tiles{display:grid;grid-template-columns:repeat(7,minmax(104px,1fr));gap:8px;max-width:960px;flex:1 1 560px}
+.tile{border:1px solid var(--line);border-radius:8px;background:#0f1622;padding:8px 9px}
 .tile.warn{border-color:var(--amber-dim)}
 .tile.ok{border-color:#2b6a44}
-.tl{display:block;font:10.5px/1.3 var(--sans);text-transform:uppercase;letter-spacing:.4px;color:var(--faint)}
+.tl{display:block;font:10.5px/1.25 var(--sans);text-transform:uppercase;letter-spacing:.3px;color:var(--faint)}
 .tv{display:block;font:20px/1.2 var(--mono);color:var(--text);margin:3px 0 2px;font-variant-numeric:tabular-nums}
 .tile.warn .tv{color:var(--amber)}
 .tile.ok .tv{color:var(--green)}
-.tn{display:block;font-size:10.5px;line-height:1.3;color:var(--faint)}
+.tn{display:block;font-size:11px;line-height:1.3;color:var(--faint)}
 main{padding:14px 28px 50px;max-width:1440px;margin:0 auto}
 .ledger{border:1px solid var(--line);border-radius:10px;background:#101722;padding:12px 14px;margin-bottom:12px}
 .ledger h2{margin:0 0 3px}
@@ -41,7 +41,7 @@ main{padding:14px 28px 50px;max-width:1440px;margin:0 auto}
 .checks{display:flex;flex-wrap:wrap;gap:4px 12px;margin:9px 0 0;font:11px var(--mono);color:#8fb9a4}
 .mark.bad{color:var(--rose)}
 .controls{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:10px 0 8px}
-.controls label{display:flex;flex-direction:column;gap:4px;font-size:10.5px;color:var(--faint);letter-spacing:.3px;text-transform:uppercase}
+.controls label{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--faint);letter-spacing:.3px;text-transform:uppercase}
 .controls .grow{flex:1 1 220px}
 input[type=search],select{background:var(--panel);border:1px solid var(--line-2);color:var(--text);border-radius:6px;padding:7px 9px;font:13px var(--sans);min-width:120px}
 input[type=search]:focus,select:focus{outline:2px solid var(--amber);outline-offset:1px}
@@ -56,7 +56,13 @@ input[type=search]:focus,select:focus{outline:2px solid var(--amber);outline-off
 .split{display:grid;grid-template-columns:minmax(0,1fr) 392px;gap:14px;align-items:start}
 .tablewrap{border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:74vh}
 table{width:100%;border-collapse:collapse;font-size:13px}
-thead th{position:sticky;top:0;background:var(--panel-2);text-align:left;font:600 10.5px/1 var(--sans);letter-spacing:.4px;text-transform:uppercase;color:var(--dim);padding:9px 7px;border-bottom:1px solid var(--line-2);white-space:nowrap}
+thead th{position:sticky;top:0;background:var(--panel-2);text-align:left;font:600 11px/1 var(--sans);letter-spacing:.4px;text-transform:uppercase;color:var(--dim);padding:9px 7px;border-bottom:1px solid var(--line-2);white-space:nowrap}
+thead th[data-sort]{cursor:pointer;user-select:none}
+thead th[data-sort]:hover{color:var(--text)}
+thead th[data-sort]:focus-visible{outline:2px solid var(--amber);outline-offset:-2px}
+thead th.sorted{color:var(--amber)}
+thead th.sorted::after{content:' \25BC'}
+thead th.sorted[aria-sort=ascending]::after{content:' \25B2'}
 th.num,td.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
 tbody tr{border-bottom:1px solid #1c2634;cursor:pointer}
 tbody tr:hover,tbody tr:focus-visible{background:#18222f;outline:none}
@@ -65,20 +71,20 @@ td{padding:7px;vertical-align:top}
 td.rank{color:var(--faint)}
 .who{display:flex;flex-direction:column;gap:2px;max-width:230px}
 .who b{font-weight:600}
-.meta{color:var(--faint);font-size:10.5px;display:flex;gap:4px;flex-wrap:wrap}
-.tag{font:10px/1.6 var(--mono);border-radius:3px;padding:0 4px;background:#1e2a3a;color:#a9bad0}
+.meta{color:var(--faint);font-size:11px;display:flex;gap:4px;flex-wrap:wrap}
+.tag{font:11px/1.6 var(--mono);border-radius:3px;padding:0 4px;background:#1e2a3a;color:#a9bad0}
 .tag.watch{background:#3a2f12;color:#ffcf8a}
 .tag.off{background:#1a2a22;color:#8dd0aa}
 .tag.wrap{background:#28203a;color:#c0adf0}
 .up{color:var(--green)}.down{color:var(--rose)}.flat{color:var(--faint)}
 .value{color:var(--amber);font-weight:600}
 td.range{color:var(--faint);font-size:11px}
-.verdict-chip{font:10px/1.7 var(--mono);border-radius:3px;padding:0 5px;letter-spacing:.4px}
+.verdict-chip{font:11px/1.7 var(--mono);border-radius:3px;padding:0 5px;letter-spacing:.4px}
 .verdict-chip.farm{background:#173524;color:var(--green)}
 .verdict-chip.marginal{background:#33290f;color:#ffcf8a}
 .verdict-chip.skip{background:#3b1f1d;color:#ffb3ac}
 .verdict-chip.big{display:inline-block;font-size:13px;padding:3px 12px;margin-top:8px}
-.detail{border:1px solid var(--line-2);border-left:2px solid var(--amber);border-radius:10px;background:var(--panel);padding:14px 16px;position:sticky;top:8px;max-height:88vh;overflow:auto}
+.detail{border:1px solid var(--line-2);border-radius:10px;background:var(--panel);padding:14px 16px;position:sticky;top:8px;max-height:88vh;overflow:auto}
 .detail[hidden]{display:none}
 .dhead{margin:0 0 3px;font-size:18px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 .dhead .close{margin-left:auto;background:none;border:1px solid var(--line-2);color:var(--dim);border-radius:5px;padding:3px 8px;cursor:pointer;font:11px var(--sans)}

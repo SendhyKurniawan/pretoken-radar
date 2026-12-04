@@ -64,10 +64,10 @@
     <div class="tablewrap">
       <table id="table">
         <thead><tr>
-          <th scope="col" class="num">#</th><th scope="col">Protocol</th><th scope="col" class="num">TVL</th>
-          <th scope="col" class="num">7d</th><th scope="col" class="num">No token,</th><th scope="col" class="num">Odds</th>
+          <th scope="col" class="num" data-sort="rank" title="sort by rank">#</th><th scope="col" data-sort="name" title="sort by name">Protocol</th><th scope="col" class="num" data-sort="tvl" title="sort by TVL">TVL</th>
+          <th scope="col" class="num" data-sort="growth" title="sort by 7-day change">7d</th><th scope="col" class="num" data-sort="age" title="sort by time with no token">No token,</th><th scope="col" class="num" data-sort="odds" title="sort by launch odds">Odds</th>
           <th scope="col" class="num">If it launches</th><th scope="col" class="num">Implied value</th>
-          <th scope="col" class="num">P25-P75</th><th scope="col">Verdict</th><th scope="col" class="num">Net / hour</th>
+          <th scope="col" class="num">P25-P75</th><th scope="col">Verdict</th><th scope="col" class="num" data-sort="worth" title="sort by net per hour">Net / hour</th>
         </tr></thead>
         <tbody id="rows"></tbody>
       </table>
@@ -92,8 +92,10 @@
 
     <h3>Is the printed P25-P75 band honest?</h3>
     <p class="note">The band is the peer quartiles around each row's multiple. On held-out peers it held the
-      actual market cap this often: <b id="covernote"></b>. That is narrower than a quartile band should be,
-      so read the range as the peers' spread, not as a promise.</p>
+      actual market cap this often: <b id="covernote"></b></p>
+    <table class="fit"><caption>Share of held-out actual mcap inside a band of the peer multiple, against the share that band should hold</caption>
+      <thead><tr><th scope="col">Band of the peer multiple</th><th scope="col" class="num">Leave-out</th><th scope="col" class="num">Blind</th><th scope="col" class="num">Should hold</th><th scope="col" class="num">Peers</th></tr></thead>
+      <tbody id="coverrows"></tbody></table>
 
     <h2>What the radar is not</h2>
     <p class="note">The snapshot is one fetch of DefiLlama's public record, so no figure here moves. A protocol

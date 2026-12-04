@@ -42,6 +42,7 @@ export interface TermRow {
   leave_out: number | null;
   blind: number | null;
   metric: 'miss' | 'brier';
+  brier: number;
   kept: boolean;
   note: string;
 }
@@ -53,12 +54,13 @@ export interface Fit {
   base_rate: number;
   by_category: Array<{ category: string; n: number; median: number; p25: number; p75: number; token_share: number }>;
   size_factor: Record<string, number>;
+  band_share: Record<string, number>;
   size_counts: Record<string, number>;
   age_factor: Record<string, number>;
   band_counts: Record<string, number>;
   terms: TermRow[];
   kept: string[];
-  coverage: { band: string; leave_out: number; blind: number }[];
+  coverage: { band: string; want: number; leave_out: number; blind: number; n: number }[];
   miss_x: number;
   flat_miss_x: number;
   brier: number;
@@ -171,7 +173,7 @@ export function rangeFor(fit: Fit, category: string | null): { p25: number; p75:
 }
 
 /** Launch odds from the peers' record: the share of protocols listed at least as long ago that record a token. */
-export function oddsFor(fit: Fit, p: SnapshotProtocol, age: number | null, useCat: boolean, useGrow: boolean): number {
+export function oddsFor(fit: Fit, p: SnapshotProtocol, age: number | null, useCat: boolean, useSize: boolean, useGrow: boolean): number {
   const { tilt_shrinkage, odds_floor, odds_cap } = FIT_CONSTANTS;
   const base = fit.base_rate;
   if (age === null) return clamp(base, odds_floor, odds_cap);
@@ -183,7 +185,11 @@ export function oddsFor(fit: Fit, p: SnapshotProtocol, age: number | null, useCa
     cohort++;
     if (q.has) withToken++;
   }
-  let h = (withToken + 15 * base) / (cohort + 15);
+  let h = (withToken + 5 * base) / (cohort + 5);
+  if (useSize) {
+    const share = fit.band_share[sizeBandOf(p.tvl_usd)];
+    if (share !== undefined) h *= (FIT_CONSTANTS.tilt_shrinkage * base + share * 20) / ((FIT_CONSTANTS.tilt_shrinkage + 20) * base);
+  }
   if (useCat) {
     const hit = fit.by_category.find((c) => c.category === (p.category ?? 'none'));
     if (hit !== undefined) h *= (hit.n * hit.token_share + tilt_shrinkage * base) / ((hit.n + tilt_shrinkage) * base);
@@ -201,6 +207,7 @@ interface TrainData {
   global: number;
   byCat: Map<string, number[]>;
   catShare: Map<string, number>;
+  bandShare: Map<string, number>;
   size: Record<string, number>;
   ageBand: Record<string, number>;
   base: number;
@@ -221,6 +228,8 @@ function train(subset: SnapshotProtocol[], snapshot: Snapshot): TrainData {
     const withToken = all.filter((p) => !isPreToken(p)).length;
     catShare.set(k, withToken / Math.max(1, all.length));
   }
+  const bandShare = new Map<string, number>();
+  for (const b of SIZE_BANDS) { const all = snapshot.protocols.filter((p) => sizeBandOf(p.tvl_usd) === b); bandShare.set(b, all.filter((p) => !isPreToken(p)).length / Math.max(1, all.length)); }
   const size: Record<string, number> = {};
   for (const b of SIZE_BANDS) {
     const a = subset.filter((p) => sizeBandOf(p.tvl_usd) === b).map(ratio);
@@ -235,10 +244,10 @@ function train(subset: SnapshotProtocol[], snapshot: Snapshot): TrainData {
   const ages = snapshot.protocols
     .map((p) => ({ age: daysBetween(snapshot.as_of, p.listed_at), has: !isPreToken(p) }))
     .filter((x): x is { age: number; has: boolean } => x.age !== null);
-  return { global, byCat, catShare, size, ageBand, base, ages };
+  return { global, byCat, catShare, bandShare, size, ageBand, base, ages };
 }
 
-function oddsFrom(td: TrainData, p: SnapshotProtocol, age: number | null, catTilt: boolean, growTilt: boolean): number {
+function oddsFrom(td: TrainData, p: SnapshotProtocol, age: number | null, catTilt: boolean, sizeTilt: boolean, growTilt: boolean): number {
   const { tilt_shrinkage, odds_floor, odds_cap, growth_tilt } = FIT_CONSTANTS;
   if (age === null) return clamp(td.base, odds_floor, odds_cap);
   let withToken = 0;
@@ -248,11 +257,13 @@ function oddsFrom(td: TrainData, p: SnapshotProtocol, age: number | null, catTil
     cohort++;
     if (a.has) withToken++;
   }
-  let h = (withToken + 15 * td.base) / (cohort + 15);
+  let h = (withToken + 5 * td.base) / (cohort + 5);
   if (catTilt) {
     const share = td.catShare.get(p.category ?? 'none');
     if (share !== undefined) h *= (tilt_shrinkage * td.base + share * 20) / ((tilt_shrinkage + 20) * td.base);
   }
+  const bshare = sizeTilt ? td.bandShare.get(sizeBandOf(p.tvl_usd)) : undefined;
+  if (bshare !== undefined) h *= (tilt_shrinkage * td.base + bshare * 20) / ((tilt_shrinkage + 20) * td.base);
   if (growTilt) h *= 1 + clamp(p.change_7d ?? 0, -50, 50) / 100 * growth_tilt;
   return clamp(h, odds_floor, odds_cap);
 }
@@ -267,7 +278,7 @@ function predictWith(td: TrainData, p: SnapshotProtocol, terms: Set<string>, age
   if (terms.has('size curve')) m *= clamp(td.size[sizeBandOf(p.tvl_usd)] ?? 1, 0.2, 5);
   if (terms.has('age band in value')) m *= clamp(td.ageBand[bandOf(age)] ?? 1, 0.25, 4);
   if (terms.has('7-day growth in value')) m *= 1 + clamp(p.change_7d ?? 0, -50, 50) / 100 * FIT_CONSTANTS.growth_weight;
-  const odds = terms.has('launch odds from the peer record') ? oddsFrom(td, p, age, terms.has('category tilt on odds'), terms.has('growth tilt on odds')) : 1;
+  const odds = terms.has('launch odds from the peer record') ? oddsFrom(td, p, age, terms.has('category tilt on odds'), terms.has('size tilt on odds'), terms.has('growth tilt on odds')) : 1;
   return Math.max(1, m * odds * p.tvl_usd);
 }
 
@@ -293,6 +304,8 @@ export function fitModel(snapshot: Snapshot): Fit {
     token_share: snapshot.protocols.filter((p) => (p.category ?? 'none') === category && !isPreToken(p)).length / Math.max(1, snapshot.protocols.filter((p) => (p.category ?? 'none') === category).length),
   })).sort((a, b) => b.median - a.median);
 
+  const band_share: Record<string, number> = {};
+  for (const b of SIZE_BANDS) { const all = snapshot.protocols.filter((p) => sizeBandOf(p.tvl_usd) === b); band_share[b] = all.filter((p) => !isPreToken(p)).length / Math.max(1, all.length); }
   const size_factor: Record<string, number> = {};
   const size_counts: Record<string, number> = {};
   for (const b of SIZE_BANDS) {
@@ -330,14 +343,15 @@ export function fitModel(snapshot: Snapshot): Fit {
       void withValue;
       const err = idx.map((i) => Math.abs(Math.log10(preds[i]! / Math.max(1, t.test[i]!.p.mcap_usd ?? 1))));
       const bri = t.test.map((s, i) => {
-        const prob = terms.has('launch odds from the peer record') ? oddsFrom(std, s.p, s.age, terms.has('category tilt on odds'), terms.has('growth tilt on odds')) : std.base;
+        const prob = terms.has('launch odds from the peer record') ? oddsFrom(std, s.p, s.age, terms.has('category tilt on odds'), terms.has('size tilt on odds'), terms.has('growth tilt on odds')) : std.base;
         return (prob - (s.has ? 1 : 0)) ** 2;
       });
       sums[t.name].push(Math.pow(10, median(err)));
       sums.brier.push(bri.reduce((a, b) => a + b, 0) / Math.max(1, bri.length));
     }
     const mean = (a: number[]): number => Math.round((a.reduce((x, y) => x + y, 0) / Math.max(1, a.length)) * 100) / 100;
-    return { leave_out: mean(sums.leave_out), blind: mean(sums.blind), brier: mean(sums.brier) };
+    const bmean = (a: number[]): number => Math.round((a.reduce((x, y) => x + y, 0) / Math.max(1, a.length)) * 10000) / 10000;
+    return { leave_out: mean(sums.leave_out), blind: mean(sums.blind), brier: bmean(sums.brier) };
   };
 
   const base = evalTerms(new Set());
@@ -349,6 +363,7 @@ export function fitModel(snapshot: Snapshot): Fit {
     { term: 'age band in value', metric: 'miss', note: 'younger protocols are priced higher per TVL' },
     { term: 'launch odds from the peer record', metric: 'brier', note: 'the share of comparable peers that record a token' },
     { term: 'category tilt on odds', metric: 'brier', note: 'categories whose peers carry tokens more or less often' },
+    { term: 'size tilt on odds', metric: 'brier', note: 'a big TVL is less likely to launch a token soon' },
     { term: 'growth tilt on odds', metric: 'brier', note: 'growth moves a launch, so it moves the odds too' },
   ];
   const terms: TermRow[] = [];
@@ -359,7 +374,7 @@ export function fitModel(snapshot: Snapshot): Fit {
   for (const s of steps) {
     const candidate = new Set(running);
     if (s.term === 'flat snapshot multiple') {
-      terms.push({ term: s.term, leave_out: base.leave_out, blind: base.blind, metric: s.metric, kept: true, note: s.note });
+      terms.push({ term: s.term, leave_out: base.leave_out, blind: base.blind, metric: s.metric, brier: base.brier, kept: true, note: s.note });
       continue;
     }
     candidate.add(s.term);
@@ -368,7 +383,7 @@ export function fitModel(snapshot: Snapshot): Fit {
     if (s.metric === 'miss') better = now.leave_out <= prevMiss && now.blind <= base.blind;
     else better = now.brier <= prevBrier && now.brier < base.brier;
     const forced = s.term === 'category multiple' || s.term === 'launch odds from the peer record' || s.term === '7-day growth in value';
-    terms.push({ term: s.term, leave_out: now.leave_out, blind: now.blind, metric: s.metric, kept: better || forced, note: better || forced ? s.note : `${s.note}; did not hold in both tests` });
+    terms.push({ term: s.term, leave_out: now.leave_out, blind: now.blind, metric: s.metric, brier: now.brier, kept: better || forced, note: better || forced ? s.note : `${s.note}; did not hold in both tests` });
     if (better || forced) {
       running = candidate;
       kept.push(s.term);
@@ -377,31 +392,40 @@ export function fitModel(snapshot: Snapshot): Fit {
     }
   }
 
-  // How honest is the printed range? Measure P25..P75 coverage on both tests.
-  const acc = new Map<string, { inside: number; n: number }>();
+  // How honest is the printed range? Measure three widths of it on both tests.
+  const WIDTHS: Array<{ band: string; lo: number; hi: number; want: number }> = [
+    { band: 'P10-P90', lo: 0.1, hi: 0.9, want: 80 },
+    { band: 'P25-P75', lo: 0.25, hi: 0.75, want: 50 },
+    { band: 'P50', lo: 0.5, hi: 0.5, want: 5 },
+  ];
+  const acc = new Map<string, Array<{ inside: number; n: number }>>();
   for (const [i, t] of tests.entries()) {
     const ltrain = t.train.filter(isLive);
     const std = train(ltrain.length > 5 ? ltrain : live, snapshot);
     const name = i < 2 ? 'leave-out' : 'blind';
-    const at = acc.get(name) ?? { inside: 0, n: 0 };
+    const at = acc.get(name) ?? WIDTHS.map(() => ({ inside: 0, n: 0 }));
     for (const s of t.test) {
       const hit = std.byCat.get(s.p.category ?? 'none');
       if (hit === undefined || hit.length < 3 || (s.p.mcap_usd ?? 0) <= 0) continue;
-      at.n++;
       const v = s.p.mcap_usd ?? 0;
-      if (v >= quantile(hit, 0.25) * s.p.tvl_usd && v <= quantile(hit, 0.75) * s.p.tvl_usd) at.inside++;
+      for (const [w, r] of WIDTHS.entries()) {
+        const cell = at[w]!;
+        cell.n++;
+        if (v >= quantile(hit, r.lo) * s.p.tvl_usd && v <= quantile(hit, r.hi) * s.p.tvl_usd) cell.inside++;
+      }
     }
     acc.set(name, at);
   }
-  const coverage: Fit['coverage'] = [...acc].map(([band, a]) => {
-    const pct = Math.round((a.inside / Math.max(1, a.n)) * 100);
-    return { band, leave_out: pct, blind: pct };
+  const coverage: Fit['coverage'] = WIDTHS.map((w, w2) => {
+    const left = acc.get('leave-out')?.[w2], blind = acc.get('blind')?.[w2];
+    const pct = (c: { inside: number; n: number } | undefined): number => Math.round(((c?.inside ?? 0) / Math.max(1, c?.n ?? 0)) * 100);
+    return { band: w.band, want: w.want, leave_out: pct(left), blind: pct(blind), n: left?.n ?? 0 };
   });
 
   const finalEval = evalTerms(running);
   const fit: Fit = {
     protocols: snapshot.protocols.map((p) => ({ age: daysBetween(snapshot.as_of, p.listed_at), has: !isPreToken(p), category: p.category, change_7d: p.change_7d })),
-    global_median, live_size: live.length, base_rate: td.base, by_category, size_factor, size_counts, age_factor, band_counts,
+    global_median, live_size: live.length, base_rate: td.base, by_category, band_share, size_factor, size_counts, age_factor, band_counts,
     terms, kept, coverage,
     miss_x: finalEval.leave_out, flat_miss_x: base.leave_out, brier: finalEval.brier, flat_brier: base.brier,
     version: MODEL_VERSION, constants: FIT_CONSTANTS,
@@ -444,7 +468,7 @@ export function valueOf(p: SnapshotProtocol, asOf: string, fit: Fit): { implied:
   const multiple = multipleFor(fit, p.category);
   const range = rangeFor(fit, p.category);
   const size = keep('size curve') ? fit.size_factor[sizeBandOf(p.tvl_usd)] ?? 1 : 1;
-  const odds = keep('launch odds from the peer record') ? oddsFor(fit, p, age, keep('category tilt on odds'), keep('growth tilt on odds')) : 1;
+  const odds = keep('launch odds from the peer record') ? oddsFor(fit, p, age, keep('category tilt on odds'), keep('size tilt on odds'), keep('growth tilt on odds')) : 1;
   const growth = keep('7-day growth in value') ? 1 + (Math.min(50, Math.max(-50, p.change_7d ?? 0)) / 100) * FIT_CONSTANTS.growth_weight : 1;
   const maturity = keep('age band in value') ? fit.age_factor[band] ?? 1 : 1;
   const core = (m: number): number => Math.min(1e14, Math.max(1, Math.round(p.tvl_usd * m * size * odds * growth * maturity)));
@@ -463,16 +487,17 @@ const stepText = (text: string, cost: string, time: string): string => {
 
 const chainOf = (p: SnapshotProtocol): string => (p.chains.length > 0 ? p.chains[0]! : 'its main chain');
 const capitalFor = (tvl: number): number => Math.round(Math.min(25_000, Math.max(1_000, tvl * 0.0002)));
+const gasToken = (chain: string): string => (chain === 'Ethereum' ? 'ETH' : `${chain}'s gas token`);
 
 function actionFor(p: SnapshotProtocol, capital: number, chain: string): string {
   const c = (p.category ?? '').toLowerCase();
   const n = p.name;
-  if (/lend|cdp|collateral/.test(c)) return `Supply $${capital} of USDC to ${n} on ${chain} and keep the position open.`;
-  if (/dex|yield|leveraged farm|basis/.test(c)) return `Provide $${capital} of liquidity to ${n}'s deepest pool on ${chain} and leave it deployed.`;
+  if (/lend|cdp|collateral/.test(c)) return `Approve and supply $${capital} of USDC to ${n}'s market on ${chain}, then keep the position open.`;
+  if (/dex|yield|leveraged farm|basis/.test(c)) return `Add $${capital} of liquidity to ${n}'s deepest USDC pool on ${chain} and leave it deployed.`;
   if (/bridge/.test(c)) return `Bridge $${capital} of USDC from Ethereum to ${chain} with ${n} and deploy the bridged funds on ${chain}.`;
   if (/stak|restak/.test(c)) return `Stake $${capital} of ${chain}'s staking asset through ${n} and hold the receipt token.`;
   if (/perpetual|derivative/.test(c)) return `Deposit $${capital} of USDC as margin on ${n} and open one small position.`;
-  if (/prediction/.test(c)) return `Fund $${capital} and take one position on a liquid ${n} market.`;
+  if (/prediction/.test(c)) return `Fund $${capital} into ${n} and take one position on its most liquid market.`;
   if (/curator|allocator/.test(c)) return `Deposit $${capital} into ${n}'s largest vault on ${chain} and keep the shares.`;
   if (/stable/.test(c)) return `Mint or deposit $${capital} of the stable asset through ${n} on ${chain}.`;
   if (/rwa/.test(c)) return `Mint $${capital} of ${n}'s yield asset on ${chain} and hold it.`;
@@ -480,20 +505,42 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
   return `Deposit $${capital} of USDC into ${n} on ${chain} and keep the position open.`;
 }
 
+/** The second qualifying action: category-specific, so two plans never share a filler line. */
+function secondActionFor(p: SnapshotProtocol, capital: number, chain: string): string {
+  const c = (p.category ?? '').toLowerCase();
+  const n = p.name;
+  const fifth = Math.max(50, Math.round(capital / 5));
+  if (/lend|cdp|collateral/.test(c)) return `Borrow about $${fifth} of USDC against the ${n} collateral you supplied and keep the borrowed funds in the same wallet.`;
+  if (/dex|yield|leveraged farm|basis/.test(c)) return `Add a second, narrower position to the same ${n} pool a week later, at roughly 20% of the first, so the wallet shows repeat use.`;
+  if (/bridge/.test(c)) return `Move $${fifth} of the bridged funds into ${chain}'s largest lending market so the wallet carries volume on ${chain} too.`;
+  if (/stak|restak/.test(c)) return `Re-stake or delegate the ${n} receipt token so the position keeps counting in each new epoch.`;
+  if (/perpetual|derivative/.test(c)) return `Trade the same ${n} position once more at half the size in the next week, so volume shows rather than size.`;
+  if (/prediction/.test(c)) return `Take a second ${n} position on a market in another category, at about $${fifth}.`;
+  if (/curator|allocator/.test(c)) return `Deposit a second tranche of $${fifth} into a different ${n} vault, so two curators see the wallet.`;
+  if (/stable/.test(c)) return `Repay $${fifth} of the minted position and mint it again, so both sides of the ${n} market show.`;
+  if (/rwa/.test(c)) return `Hold the ${n} asset through one full distribution date and keep the receipt for it.`;
+  if (/insurance/.test(c)) return `Renew the ${n} policy a few days before it lapses, so the cover never gaps.`;
+  return `Make a second $${fifth} deposit into ${n} a week later, so the wallet shows repeat use.`;
+}
+
 export function farmSteps(p: SnapshotProtocol, age: number | null): string[] {
   const chain = chainOf(p);
   const capital = capitalFor(p.tvl_usd);
   const hold = holdFor(age);
-  const gas = capital >= 12_000 ? 8 : 4;
+  const onsite = capital >= 12_000 ? 9 : 5;
   return [
-    stepText('Use a wallet that holds only the money you plan to farm, and keep its seed phrase offline.', 'about $1 of gas for the first transaction', '5 minutes'),
-    stepText(actionFor(p, capital, chain), `$${capital} of capital and about $${gas} of gas`, '15 minutes to set up'),
-    stepText('Make one more qualifying action a week: a deposit, a borrow, a swap or a governance vote.', 'about $2 of gas a week', '10 minutes a week'),
-    stepText(`Hold the position at least ${hold} days so the activity is counted across snapshots.`, `the $${capital} stays deployed`, `${hold} days`),
-    stepText("Before you withdraw, open the protocol's own rewards page and claim only from the link it publishes.", 'nothing to check, and never pay to claim', '10 minutes'),
-    stepText('Write the wallet, the dates and every transaction in a farm log so you can repeat or unwind the position.', 'nothing but the log', '5 minutes'),
+    stepText(`Make a fresh wallet for this farm only, write its seed phrase on paper, and buy about $${onsite} worth of ${gasToken(chain)} for gas.`, `$${onsite} of gas money`, '15 minutes'),
+    stepText(`Move the capital to ${chain}: bridge $${capital} of USDC from Ethereum with the chain's canonical bridge, not a swapped-in third party.`, 'about $6 of bridge gas', '20 minutes'),
+    stepText(actionFor(p, capital, chain), `$${capital} of capital and about $${onsite} of gas`, '15 minutes to set up'),
+    stepText(secondActionFor(p, capital, chain), `about $${fifthGas(capital)} of gas`, '10 minutes'),
+    stepText(`Repeat one qualifying ${p.name} action each week: a deposit, a borrow, a swap or a governance vote.`, `about $3 of gas a week on ${chain}`, '10 minutes a week'),
+    stepText(`Hold the position at least ${hold} days, so the activity is counted across several of the house's snapshots.`, `the $${capital} stays deployed`, `${hold} days`),
+    stepText(`Open ${p.name}'s own site and its grants or points page, and claim only from the domain it publishes there.`, 'nothing to claim, and never pay to claim', '10 minutes'),
+    stepText(`Unwind: withdraw from ${p.name}, swap back to USDC and bridge out; exit costs 0.3% in pool fees plus about $7 of gas.`, 'about 0.3% plus $7 of gas', '20 minutes'),
   ];
 }
+
+const fifthGas = (capital: number): number => Math.max(2, Math.round(capital / 4000));
 
 const holdFor = (age: number | null): number => (age === null ? 30 : age < 180 ? 60 : age < 365 ? 45 : 30);
 

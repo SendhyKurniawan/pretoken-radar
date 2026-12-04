@@ -7,7 +7,7 @@
   if (!D) return;
   var $ = function (id) { return document.getElementById(id); };
   var rowsEl = $('rows'), detail = $('detail'), table = $('table');
-  var state = { q: '', lane: 'all', tier: 'all', category: 'all', chain: 'all', watched: false, offlist: false, deposit: 'plan', horizon: 12, sort: 'rank', open: null };
+  var state = { q: '', lane: 'all', tier: 'all', category: 'all', chain: 'all', watched: false, offlist: false, deposit: 'plan', horizon: 12, sort: 'rank', dir: 1, open: null };
 
   var money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
   function usd(n) {
@@ -58,13 +58,13 @@
     $('lede').textContent = D.rows.length + ' protocols record no token and stand alone: their implied values sum to ' + usd(D.rows.reduce(function (a, r) { return a + r.implied_value_usd; }, 0)) + ', and each carries the steps and the cost to farm it.';
     $('src').textContent = 'snapshot ' + D.as_of + ' from ' + D.source + ', model ' + D.model_version;
     var t = [
-      ['Watchlist ranked', i.watchlist_ranked + ' / ' + i.watchlist, 'every name on the list, plus ' + (D.rows.length - i.watchlist_ranked) + ' the list leaves out'],
+      ['Watchlist', i.watchlist_ranked + ' / ' + i.watchlist, 'every name on the list, plus ' + (D.rows.length - i.watchlist_ranked) + ' the list leaves out'],
       ['Out-of-sample miss', 'x' + D.fit.miss_x, 'against a flat multiple\'s x' + D.fit.flat_miss_x + ' on held-out peers'],
-      ['Printed range holds', Math.round(D.fit.coverage.reduce(function (a, c) { return a + c.blind; }, 0) / Math.max(1, D.fit.coverage.length)) + '%', 'of held-out actuals inside the row P25-P75 band'],
-      ['Launch odds, Brier', D.fit.brier + ' vs ' + D.fit.flat_brier, 'the peers\' record against the snapshot base rate of ' + Math.round(D.fit.base_rate * 100) + '%'],
-      ['Terms kept, of tested', D.fit.kept.length + ' of ' + (D.fit.terms.length - 1), 'a term stays only if both held-out tests let it'],
+      ['Range holds', (D.fit.coverage[1] || { blind: 0 }).blind + '%', 'of held-out actuals inside the row P25-P75 band, which should hold 50%'],
+      ['Odds Brier', D.fit.brier + ' vs ' + D.fit.flat_brier, 'the peers\' record against the snapshot base rate of ' + Math.round(D.fit.base_rate * 100) + '%'],
+      ['Terms kept', D.fit.kept.length + ' of ' + (D.fit.terms.length - 1), 'of the tested terms; one stays only if both held-out tests let it'],
       ['Worth farming', D.rows.filter(function (r) { return econ(r).verdict === 'FARM'; }).length + ' of ' + D.rows.length, 'at the plan on screen; the rest are marginal or skip'],
-      ['Protocols accounted', D.checks.groups_total + ' / ' + D.checks.groups_total, 'each in exactly one group below']
+      ['Accounted', D.checks.groups_total + ' / ' + D.checks.groups_total, 'protocols, each in exactly one group below']
     ];
     for (var k = 0; k < t.length; k++) {
       var c = el('div', 'tile' + (k === 2 || k === 3 ? ' warn' : k === 6 ? ' ok' : ''));
@@ -146,7 +146,7 @@
 
   function passes(r) {
     var e = econ(r);
-    if (state.tier !== 'all' && e.verdict !== state.tier) return false;
+    if (state.tier !== 'all' && e.verdict !== state.tier.toUpperCase()) return false;
     if (state.watched && !r.watchlisted) return false;
     if (state.offlist && r.watchlisted) return false;
     if (state.category !== 'all' && (r.category || '') !== state.category) return false;
@@ -159,20 +159,43 @@
     return true;
   }
   function sorter(a, b) {
-    if (state.sort === 'tvl') return b.tvl_usd - a.tvl_usd;
-    if (state.sort === 'growth') return (b.change_7d === null ? -999 : b.change_7d) - (a.change_7d === null ? -999 : a.change_7d);
-    if (state.sort === 'age') return (b.age_days === null ? -1 : b.age_days) - (a.age_days === null ? -1 : a.age_days);
-    if (state.sort === 'worth') return econ(b).perHour - econ(a).perHour;
-    if (state.sort === 'odds') return b.model.odds - a.model.odds;
-    return a.rank - b.rank;
+    var x;
+    if (state.sort === 'name') x = a.name.localeCompare(b.name);
+    else if (state.sort === 'tvl') x = a.tvl_usd - b.tvl_usd;
+    else if (state.sort === 'growth') x = (a.change_7d === null ? -999 : a.change_7d) - (b.change_7d === null ? -999 : b.change_7d);
+    else if (state.sort === 'age') x = (a.age_days === null ? -1 : a.age_days) - (b.age_days === null ? -1 : b.age_days);
+    else if (state.sort === 'worth') x = econ(a).perHour - econ(b).perHour;
+    else if (state.sort === 'odds') x = a.model.odds - b.model.odds;
+    else return a.rank - b.rank;
+    return x * state.dir;
   }
 
   function shown() { return (state.lane === 'live' ? D.live : D.rows).filter(passes).sort(sorter); }
 
+  function sortBy(key) {
+    if (state.sort === key) state.dir = -state.dir;
+    else { state.sort = key; state.dir = key === 'rank' || key === 'name' ? 1 : -1; }
+    var ths = table.tHead.querySelectorAll('th[data-sort]');
+    for (var k = 0; k < ths.length; k++) {
+      var on = ths[k].getAttribute('data-sort') === state.sort;
+      ths[k].setAttribute('aria-sort', on ? (state.dir === 1 ? 'ascending' : 'descending') : 'none');
+      ths[k].classList.toggle('sorted', on);
+    }
+    render();
+  }
+  (function wireSort() {
+    var ths = table.tHead.querySelectorAll('th[data-sort]');
+    for (var k = 0; k < ths.length; k++) {
+      ths[k].tabIndex = 0;
+      ths[k].onclick = (function (key) { return function () { sortBy(key); }; })(ths[k].getAttribute('data-sort'));
+      ths[k].onkeydown = (function (key) { return function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); sortBy(key); } }; })(ths[k].getAttribute('data-sort'));
+    }
+  })();
+
   function render() {
     var list = shown();
     rowsEl.textContent = '';
-    $('count').textContent = list.length + ' of ' + (state.lane === 'live' ? D.live.length : D.rows.length) + ' protocols in this view, sorted by ' + state.sort;
+    $('count').textContent = list.length + ' of ' + (state.lane === 'live' ? D.live.length : D.rows.length) + ' protocols in this view, sorted by ' + state.sort + (state.sort === 'rank' ? ', low to high' : state.dir === 1 ? ', ascending' : ', descending') + '. Click a column head to sort.';
     if (list.length === 0) {
       var tr = el('tr'), td = el('td', 'empty', 'No protocol matches. Clear the search or widen the lane.');
       td.colSpan = 11; tr.appendChild(td); rowsEl.appendChild(tr);
@@ -217,10 +240,26 @@
     dl.appendChild(el('dd', cls || '', value));
   }
 
+  function stateHash() {
+    var v = [];
+    if (state.q) v.push('q=' + encodeURIComponent(state.q));
+    if (state.lane !== 'all') v.push('lane=' + state.lane);
+    if (state.tier !== 'all') v.push('tier=' + state.tier);
+    if (state.category !== 'all') v.push('category=' + encodeURIComponent(state.category));
+    if (state.chain !== 'all') v.push('chain=' + encodeURIComponent(state.chain));
+    if (state.watched) v.push('watch=1');
+    if (state.offlist) v.push('offlist=1');
+    if (state.sort !== 'rank') v.push('sort=' + state.sort);
+    if (state.deposit !== 'plan') v.push('deposit=' + state.deposit);
+    if (state.horizon !== 12) v.push('horizon=' + state.horizon);
+    if (state.open) v.push('p=' + state.open);
+    return '#' + v.join('&');
+  }
+
   function open(r, cell, scroll) {
     state.open = r.slug;
     detail.textContent = '';
-    if (location.hash.replace(/^#/, '') !== 'p=' + r.slug) history.replaceState(null, '', '#p=' + r.slug);
+    if (location.hash.replace(/^#/, '') !== stateHash().replace(/^#/, '')) history.replaceState(null, '', stateHash());
     detail.hidden = false;
     var e = econ(r);
     var head = el('h2', 'dhead');
@@ -334,19 +373,30 @@
     var steps = [
       'multiple = shrunk category median of mcap / TVL among live peers (' + D.fit.constants.shrinkage + ' peers of shrinkage, kept inside ' + D.fit.constants.multiple_floor + 'x-' + D.fit.constants.multiple_cap + 'x)',
       'size curve = the same median by TVL band, divided by the snapshot median',
-      'odds = share of protocols listed at least as long ago that record a token, shrunk to the base rate of ' + Math.round(D.fit.base_rate * 100) + '%, with a category and a growth tilt',
+      'odds = share of protocols listed at least as long ago that record a token, shrunk to the base rate of ' + Math.round(D.fit.base_rate * 100) + '%, with category, size and growth tilts',
       'growth = 1 + clamp(change_7d, -50, 50) / 100 x ' + D.fit.constants.growth_weight,
       'implied = round(tvl_usd x multiple x size x odds x growth), capped at 100 trillion, with the peer P25-P75 around it'
     ];
     for (var k = 0; k < steps.length; k++) { var li = el('li'); li.appendChild(el('code', '', steps[k])); $('formula').appendChild(li); }
     var cov = D.fit.coverage;
-    var avg = Math.round(cov.reduce(function (a, c) { return a + c.blind; }, 0) / Math.max(1, cov.length));
-    $('covernote').textContent = avg + '% (leave-out ' + (cov[0] ? cov[0].leave_out : 'n/a') + '%, blind ' + (cov[1] ? cov[1].blind : 'n/a') + '%)';
+    for (var c = 0; c < cov.length; c++) {
+      var cv = cov[c], cr = el('tr');
+      cr.appendChild(el('td', '', cv.band + ' of the peer multiple'));
+      cr.appendChild(el('td', 'num', cv.leave_out + '%'));
+      cr.appendChild(el('td', 'num', cv.blind + '%'));
+      cr.appendChild(el('td', 'num', cv.want + '%'));
+      cr.appendChild(el('td', 'num', cv.n));
+      $('coverrows').appendChild(cr);
+    }
+    var q = cov[1] || { blind: 0, want: 50 };
+    $('covernote').textContent = q.blind < q.want - 5
+      ? 'The quartile band holds ' + q.blind + '% of held-out actuals against ' + q.want + '% expected, so read it as the peers’ spread rather than as a promise.'
+      : 'The quartile band is roughly as wide as it claims, but the tail rows are thin: the table above shows where it narrows.';
     for (var t = 0; t < D.fit.terms.length; t++) {
       var f = D.fit.terms[t], tr = el('tr');
       tr.appendChild(el('td', '', f.term));
-      tr.appendChild(el('td', 'num', f.metric === 'miss' ? 'x' + f.leave_out : f.leave_out + ' brier'));
-      tr.appendChild(el('td', 'num', f.metric === 'miss' ? 'x' + f.blind : f.blind + ' brier'));
+      tr.appendChild(el('td', 'num', f.metric === 'miss' ? 'x' + f.leave_out : f.leave_out.toFixed(3) + ' brier'));
+      tr.appendChild(el('td', 'num', f.metric === 'miss' ? 'x' + f.blind : f.blind.toFixed(3) + ' brier'));
       tr.appendChild(el('td', '', f.metric));
       tr.appendChild(el('td', f.kept ? 'up' : 'down', f.kept ? 'kept' : 'tested, not kept'));
       tr.title = f.note;
@@ -378,7 +428,7 @@
   render();
   if (wantY) setTimeout(function () { window.scrollTo(0, wantY); }, 250);
   $('board').setAttribute('aria-busy', 'false');
-  if (D.rows[0]) open(D.rows[0], rowsEl.querySelector('[data-slug="' + D.rows[0].slug + '"]'), false);
+  if (D.rows[0]) { var firstShown = shown()[0] || D.rows[0]; open(firstShown, rowsEl.querySelector('[data-slug="' + firstShown.slug + '"]'), false); }
   var m = initialHash.match(/[#&]p=([^&]+)/);
   if (m) {
     var want = decodeURIComponent(m[1]);
