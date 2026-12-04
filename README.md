@@ -1,8 +1,14 @@
+[![make.fun · token-radar-01](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
+[![rank](https://make.fun/badge/token-radar-01/SendhyKurniawan/pretoken-radar/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
+[![reward](https://make.fun/badge/token-radar-01/SendhyKurniawan/pretoken-radar/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
+
 # Pre-Token Radar
 
 A dashboard of the protocols in DefiLlama's sealed snapshot that record no token, ranked by what the
 market already pays per dollar of TVL in each protocol's own category, with a farm plan and a costed
 verdict on every row.
+
+Entered in [make.fun's best token launch radar bounty](https://make.fun/bounty/token-radar-01).
 
 ## What it does
 
