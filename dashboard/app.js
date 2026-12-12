@@ -271,7 +271,7 @@ if (D) {
   + (state.sort === 'rank' ? 'implied value, highest first' : state.sort + (state.dir === 1 ? ', ascending' : ', descending')) + '. Click a column head to sort.';
  if (list.length === 0) {
   var tr = el('tr'), td = el('td', 'empty', 'No protocol matches. Clear the search or widen the lane.');
-  td.colSpan = 11; tr.appendChild(td); rowsEl.appendChild(tr);
+  td.colSpan = 8; tr.appendChild(td); rowsEl.appendChild(tr);
   return;
  }
  var frag = document.createDocumentFragment();
@@ -285,7 +285,8 @@ if (D) {
   box.appendChild(el('b', '', r.name));
   var meta = el('div', 'meta');
   if (r.category) meta.appendChild(el('span', 'tag', r.category));
-  for (var q = 0; q < r.chains.length; q++) meta.appendChild(el('span', 'tag', r.chains[q]));
+  for (var q = 0; q < r.chains.length && q < 2; q++) meta.appendChild(el('span', 'tag', r.chains[q]));
+  if (r.chains.length > 2) meta.appendChild(el('span', 'tag', '+' + (r.chains.length - 2)));
   if (r.watchlisted) meta.appendChild(el('span', 'tag watch', 'watchlist'));
   else meta.appendChild(el('span', 'tag off', 'off-list'));
   if (r.lane === 'wrapped-staked') meta.appendChild(el('span', 'tag wrap', 'wrapped/staked'));
@@ -297,11 +298,22 @@ if (D) {
   tr.appendChild(el('td', 'num ' + pctClass(r.change_7d), pct(r.change_7d)));
   tr.appendChild(el('td', 'num', age(r.age_days)));
   tr.appendChild(el('td', 'num', state.lane === 'live' ? 'n/a' : Math.round(r.model.odds * 100) + '%'));
-  tr.appendChild(el('td', 'num', state.lane === 'live' ? usd(r.mcap_usd) + ' mcap' : usd(r.launch_value_usd)));
-  tr.appendChild(el('td', 'num value', state.lane === 'live' ? '–' : usd(r.implied_value_usd)));
-  tr.appendChild(el('td', 'num range', state.lane === 'live' ? '–' : usd(r.range.low) + ' – ' + usd(r.range.high)));
-  var vc = el('td', 'num'); vc.appendChild(el('span', 'verdict-chip ' + e.verdict.toLowerCase(), e.verdict)); tr.appendChild(vc);
-  tr.appendChild(el('td', 'num ' + (e.net >= 0 ? 'up' : 'down'), (e.net >= 0 ? '+' : '−') + '$' + Math.abs(e.perHour).toFixed(2)));
+  var val = el('td', 'num val');
+  if (state.lane === 'live') {
+   val.appendChild(el('b', '', usd(r.mcap_usd)));
+   val.appendChild(el('span', 'sub2', 'mcap, already trading'));
+  } else {
+   val.appendChild(el('b', '', usd(r.implied_value_usd)));
+   val.appendChild(el('span', 'sub2', 'launch ' + usd(r.launch_value_usd) + ' x ' + Math.round(r.model.odds * 100) + '%: ' + usd(r.range.low) + '–' + usd(r.range.high)));
+  }
+  tr.appendChild(val);
+  var plan = el('td', 'plan');
+  if (state.lane === 'live') plan.appendChild(el('span', 'sub2', 'no plan yet'));
+  else {
+   plan.appendChild(el('span', 'verdict-chip ' + e.verdict.toLowerCase(), e.verdict));
+   plan.appendChild(el('span', 'sub2 ' + (e.net >= 0 ? 'up' : 'down'), (e.perHour >= 0 ? '+' : '−') + '$' + Math.abs(e.perHour).toFixed(2) + '/h, $' + e.deposit + ' in for ' + e.minutes + ' min'));
+  }
+  tr.appendChild(plan);
   frag.appendChild(tr);
   if (state.open === r.slug) open(r, tr, false);
  }

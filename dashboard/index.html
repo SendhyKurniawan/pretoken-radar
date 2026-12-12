@@ -10,31 +10,15 @@
 <header class="top">
   <div class="brand">
     <span class="pulse" aria-hidden="true"></span>
-    <div>
-      <h1>Pre-Token Radar</h1>
-      <p class="sub" id="lede">Every protocol that records no token, ranked by implied value: what a launch would be worth, times the odds it comes.</p>
-      <p class="src" id="src"></p>
-    </div>
+    <h1>Pre-Token Radar</h1>
+    <p class="sub" id="lede">Every protocol that records no token, ranked by implied value: what a launch would be worth, times the odds it comes. Each row carries the steps and the cost to farm it.</p>
+    <p class="src" id="src"></p>
   </div>
+  <p class="checks" id="checks"></p>
   <div id="tiles" class="tiles" aria-label="headline figures"></div>
 </header>
 <main id="board" tabindex="-1" aria-busy="true">
-
-  <section class="ledger" aria-labelledby="ledgerh">
-    <h2 id="ledgerh">Protocol accounting</h2>
-    <p class="note" id="ledgernote"></p>
-    <div class="bar" id="groupbar" aria-hidden="true"></div>
-    <ul class="legend" id="grouplegend"></ul>
-    <p class="checks" id="checks"></p>
-  </section>
-
-  <section class="start" id="start" hidden aria-labelledby="starth">
-    <h2 id="starth">Start here</h2>
-    <p class="note" id="startnote"></p>
-    <ul class="picks" id="picks"></ul>
-  </section>
-
-  <form class="controls" id="controls" role="search">
+<form class="controls" id="controls" role="search">
     <div class="tabs" id="tabs" role="tablist" aria-label="tier"></div>
     <label><span>Deposit</span><select id="deposit">
       <option value="plan">plan size (0.02% of TVL)</option>
@@ -66,15 +50,28 @@
       <table id="table">
         <thead><tr>
           <th scope="col" class="num" data-sort="rank" title="ranked by implied value">#</th><th scope="col" data-sort="name" title="sort by name">Protocol</th><th scope="col" class="num" data-sort="tvl" title="sort by TVL">TVL</th>
-          <th scope="col" class="num" data-sort="growth" title="7-day change">7d</th><th scope="col" class="num" data-sort="age" title="time with no token">No token,</th><th scope="col" class="num" data-sort="odds" title="launch odds">Odds</th>
-          <th scope="col" class="num">Value if it launches</th><th scope="col" class="num">Implied value</th>
-          <th scope="col" class="num">P25-P75</th><th scope="col">Verdict</th><th scope="col" class="num" data-sort="worth" title="net per hour">Net / hour</th>
+          <th scope="col" class="num" data-sort="growth" title="7-day change">7d</th><th scope="col" class="num" data-sort="age" title="time with no token">No token</th><th scope="col" class="num" data-sort="odds" title="launch odds">Odds</th>
+          <th scope="col" class="num" title="expected value: value if it launches, times the odds it comes">Implied value</th>
+          <th scope="col" class="num" data-sort="worth" title="steps, money in and net per hour">Farm plan</th>
         </tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
     <aside id="detail" class="detail" aria-live="polite"></aside>
   </div>
+
+  <section class="ledger" aria-labelledby="ledgerh">
+    <h2 id="ledgerh">Protocol accounting</h2>
+    <p class="note" id="ledgernote"></p>
+    <div class="bar" id="groupbar" aria-hidden="true"></div>
+    <ul class="legend" id="grouplegend"></ul>
+  </section>
+
+  <section class="start" id="start" hidden aria-labelledby="starth">
+    <h2 id="starth">Start here</h2>
+    <p class="note" id="startnote"></p>
+    <ul class="picks" id="picks"></ul>
+  </section>
 
   <section class="model">
     <h2>How the value is built</h2>
