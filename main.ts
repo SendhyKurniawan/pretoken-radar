@@ -8,11 +8,23 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { boardIssue, buildBoard, dataScript, fitModel, type Snapshot, type SnapshotProtocol } from './lib/model.ts';
+// The model is dashboard/model.js, not a copy of it: the same file the page loads, imported here for
+// the namespace it publishes, so one implementation prices the board and refits it in the browser.
+import './dashboard/model.js';
+import { buildBoard, boardIssue, dataScript } from './lib/build.js';
+
+const { fitModel } = globalThis.RADAR_MODEL;
 import { buildDossier } from './vendor/makefun-board.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const TEXT_MAX_BYTES = 65_536;
+
+// The snapshot's shape, as the model's header documents it. Types only: Node strips them at run time.
+interface SnapshotProtocol {
+  slug: string; name: string; category: string | null; chains: string[]; tvl_usd: number;
+  change_7d: number | null; mcap_usd: number | null; listed_at: string | null; gecko_id: string | null; symbol: string | null;
+}
+interface Snapshot { as_of: string; source: string; floor_usd: number; protocols: SnapshotProtocol[]; watchlist: string[]; }
 const SCREENSHOT_CAPS = { max: 4, max_bytes: 524_288 };
 const IMAGE_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
 
@@ -80,6 +92,6 @@ for (const name of shots) if (!IMAGE_NAME.test(name)) process.stderr.write(`toke
 writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: TEXT_MAX_BYTES, screenshots: SCREENSHOT_CAPS, dashboard: { max_files: 400, max_bytes: 4_194_304 } }));
 
 process.stdout.write(
-  `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} watchlisted, ${board.length} pre-token rows ranked, ${fit.live_size} live peers fitted\n` +
-    `token radar: held-out miss x${fit.miss_x} (flat x${fit.flat_miss_x}), brier ${fit.brier} (base ${fit.flat_brier}), kept ${fit.kept.join(', ')}; wrote board.json, data.js, dashboard/ (${readdirSync(join(out, 'dashboard')).length} files), screenshots/ (${shots.length}) and dossier.json\n`,
+  `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} watchlisted, ${board.length} pre-token rows ranked, ${fit.live_total} live protocols of which ${fit.live_size} priced peers fitted (floor mcap/tvl ${fit.peer_floor}, the live p25)\n` +
+    `token radar: held-out miss x${fit.miss_x} on the priced population (flat x${fit.flat_miss_x}), brier ${fit.brier} (base ${fit.flat_brier}), kept ${fit.kept.join(', ')}; wrote board.json, data.js, dashboard/ (${readdirSync(join(out, 'dashboard')).length} files), screenshots/ (${shots.length}) and dossier.json\n`,
 );
