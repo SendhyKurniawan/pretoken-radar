@@ -363,6 +363,29 @@ if (D) {
  detail.appendChild(big);
  detail.appendChild(el('p', 'claim', 'If it launches, that implies about ' + usd(claim(r)) + ' of claim per $1,000 deployed at these odds. The plan box below prices the wait.'));
 
+ // The numbers first, then the steps they price: cost, time and net before the prose.
+ var econBox = el('div', 'econ');
+ var ed = el('dl', 'kv tight');
+ kv(ed, 'Deposit', usd(e.deposit));
+ kv(ed, 'Expected TVL drop', usd(e.drop), e.drop >= 0 ? 'up' : 'down');
+ kv(ed, '− pool fees', usd(e.fees));
+ kv(ed, '− gas', usd(e.gas));
+ kv(ed, '− T-bill displaced', usd(e.tbill));
+ kv(ed, 'net', (e.net >= 0 ? '+' : '−') + '$' + Math.abs(e.net), e.net >= 0 ? 'up' : 'down');
+ kv(ed, 'net per hour', (e.perHour >= 0 ? '+' : '−') + '$' + Math.abs(e.perHour).toFixed(2), e.perHour >= 0 ? 'up' : 'down');
+ if (e.breakeven > 0) kv(ed, 'breaks even at', usd(e.breakeven) + ' launch mcap');
+ econBox.appendChild(ed);
+ econBox.appendChild(el('p', 'note', 'Drop is ' + (e.dropShare * 100).toFixed(1) + '% over ' + state.horizon + ' weeks, half the 7-day move held steady; fees ' + (exitFee(r.category) * 100).toFixed(1) + '%, gas $3, and a 4% T-bill displaced over ' + e.minutes + ' minutes.'));
+ var ch = el('p', 'verdict-chip big ' + e.verdict.toLowerCase(), e.verdict);
+ econBox.appendChild(ch);
+ detail.appendChild(econBox);
+ detail.appendChild(el('h3', '', 'Farm plan, step by step'));
+ var ol = el('ol', 'steps');
+ for (var s = 0; s < r.farm_steps.length; s++) ol.appendChild(el('li', '', r.farm_steps[s]));
+ detail.appendChild(ol);
+
+ detail.appendChild(el('p', 'note', 'This is a plan to be paid in attention and a future token, not a yield promise. Nothing here is investment advice.'));
+
  detail.appendChild(el('h3', '', 'How the value is built'));
  var dl = el('dl', 'kv');
  for (var k = 0; k < r.chain.length; k++) kv(dl, r.chain[k].label, r.chain[k].value);
@@ -380,28 +403,6 @@ if (D) {
   }
   detail.appendChild(ul);
  }
-
- detail.appendChild(el('h3', '', 'Farm plan'));
- var ol = el('ol', 'steps');
- for (var s = 0; s < r.farm_steps.length; s++) ol.appendChild(el('li', '', r.farm_steps[s]));
- detail.appendChild(ol);
-
- var econBox = el('div', 'econ');
- var ed = el('dl', 'kv tight');
- kv(ed, 'Deposit', usd(e.deposit));
- kv(ed, 'Expected TVL drop', usd(e.drop), e.drop >= 0 ? 'up' : 'down');
- kv(ed, '− pool fees', usd(e.fees));
- kv(ed, '− gas', usd(e.gas));
- kv(ed, '− T-bill displaced', usd(e.tbill));
- kv(ed, 'net', (e.net >= 0 ? '+' : '−') + '$' + Math.abs(e.net), e.net >= 0 ? 'up' : 'down');
- kv(ed, 'net per hour', (e.perHour >= 0 ? '+' : '−') + '$' + Math.abs(e.perHour).toFixed(2), e.perHour >= 0 ? 'up' : 'down');
- if (e.breakeven > 0) kv(ed, 'breaks even at', usd(e.breakeven) + ' launch mcap');
- econBox.appendChild(ed);
- econBox.appendChild(el('p', 'note', 'Drop is ' + (e.dropShare * 100).toFixed(1) + '% over ' + state.horizon + ' weeks, half the 7-day move held steady; fees ' + (exitFee(r.category) * 100).toFixed(1) + '%, gas $3, and a 4% T-bill displaced over ' + e.minutes + ' minutes.'));
- var ch = el('p', 'verdict-chip big ' + e.verdict.toLowerCase(), e.verdict);
- econBox.appendChild(ch);
- detail.appendChild(econBox);
- detail.appendChild(el('p', 'note', 'This is a plan to be paid in attention and a future token, not a yield promise. Nothing here is investment advice.'));
  detail.classList.add('has-open');
  if (scroll && cell) requestAnimationFrame(function () { cell.scrollIntoView({ block: 'center' }); });
  }
