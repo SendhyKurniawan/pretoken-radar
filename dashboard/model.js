@@ -1,7 +1,7 @@
 // The radar's model: one plain script run twice. main.ts runs it on Node to write the board; the page
 // loads the same file to refit the snapshot and hold every row to the dollar. No name is special.
 //
-// peers    = live protocols above the live p25 of mcap/TVL (cheaper ones are dead tokens on live TVL)
+// peers    = live protocols above the live p25 of mcap/TVL (cheaper ones are dead tokens)
 // multiple = their category's median mcap/TVL, shrunk to the snapshot median
 // size, maturity = that median by TVL band and by listing-age band, over the snapshot median
 // growth   = 1 + clamp(change_7d,-50,50)/100*0.3
@@ -10,9 +10,9 @@
 //            times category, size and growth tilts: the peers' record, not a forecast
 // implied  = round(launch * odds): the expected value, the rank, and both factors on every row
 //
-// Each term is measured twice (a leave-out split of the halves, a blind split on listing date) and kept
-// only if it lowers the miss in both. Protocols whose token already trades never enter the ranked
-// board: the ledger puts all 758 in exactly one named group.
+// Each term is tested twice (leave-out halves, a blind listing-date split) and kept only if it lowers the
+// miss in both. Protocols whose token already trades never enter the ranked board: the ledger places all
+// 758 in exactly one named group.
 
 (function (root) {
  'use strict';
@@ -120,7 +120,6 @@
    if (!byCat.has(k)) byCat.set(k, []);
    byCat.get(k).push(marketRatio(p));
   }
-  // The category tilt is the token record's own: every category keeps its share, even with no priced peer.
   const catShare = new Map();
   for (const k of new Set(snapshot.protocols.map((p) => p.category || 'none'))) {
    const all = snapshot.protocols.filter((p) => (p.category || 'none') === k);
@@ -224,7 +223,6 @@
    age_factor[b] = a.length === 0 ? 1 : Math.round((median(a) / td.global) * 100) / 100;
   }
 
-  // Two held-out tests: leave-out halves, and a blind split on listing date.
   const samples = snapshot.protocols.map((p) => ({ p, age: daysBetween(snapshot.as_of, p.listed_at), has: !isPreToken(p) }));
   const byAge = samples.filter((s) => s.age !== null).sort((a, b) => a.age - b.age);
   const cut = Math.max(10, Math.round(byAge.length * 0.35));
@@ -236,7 +234,6 @@
   ];
   const priced = (s) => !isPreToken(s.p) && (s.p.mcap_usd || 0) > 0 && s.p.tvl_usd > 1e6 && marketRatio(s.p) >= peer_floor;
 
-  // The miss is |log10(predicted/actual)| on priced held-out peers, as a multiple.
   const evalTerms = (terms) => {
    const sums = { leave_out: [], blind: [], brier: [] };
    for (const t of tests) {
@@ -295,7 +292,7 @@
    }
   }
 
-  // How honest is the printed range? Measure three widths on both tests.
+  // Measure three band widths on both tests.
   const WIDTHS = [
    { band: 'P10-P90', lo: 0.1, hi: 0.9, want: 80 },
    { band: 'P25-P75', lo: 0.25, hi: 0.75, want: 50 },
@@ -311,7 +308,7 @@
     const hit = std.byCat.get(s.p.category || 'none');
     if (hit === undefined || hit.length < 3 || (s.p.mcap_usd || 0) <= 0 || marketRatio(s.p) < peer_floor) continue;
     const v = s.p.mcap_usd || 0;
-    // The band carries the value's size, maturity and growth factors, so the actual is checked against it.
+    // The band carries the value's own factors, so the actual is checked against it.
     const f = (running.has('size curve') ? clamp(std.size[sizeBandOf(s.p.tvl_usd)] || 1, 0.2, 5) : 1)
      * (running.has('age band in value') ? clamp(std.ageBand[bandOf(s.age)] || 1, 0.25, 4) : 1)
      * (running.has('7-day growth in value') ? 1 + clamp(s.p.change_7d || 0, -50, 50) / 100 * FIT_CONSTANTS.growth_weight : 1);
@@ -363,7 +360,6 @@
  }
 
 
- // Rows, farm plans and the ledger are built in lib/build.js; this file is the value model itself.
  const compactProtocol = (p) => [p.slug, p.name, p.category, p.chains.join('|'), p.tvl_usd,
   p.change_7d, p.mcap_usd, p.listed_at, p.gecko_id !== null || p.symbol !== null ? 1 : 0];
  const expandProtocol = (a) => ({
@@ -386,7 +382,6 @@
  }
 
 
- // One namespace for both loaders, so there is exactly one copy of the model in the project.
  (typeof globalThis !== 'undefined' ? globalThis : self).RADAR_MODEL = {
   MODEL_VERSION,
   FIT_CONSTANTS,

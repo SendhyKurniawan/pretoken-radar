@@ -78,7 +78,7 @@ if (D) {
  // Headline tiles: the figures the board is judged on.
  (function tiles() {
  var i = D.checks, box = $('tiles');
- $('lede').textContent = D.rows.length + ' protocols record no token: together their implied values come to ' + usd(D.rows.reduce(function (a, r) { return a + r.implied_value_usd; }, 0)) + ', and each row carries the steps and cost to farm it.';
+ $('lede').textContent = D.rows.length + ' protocols record no token: their implied values come to ' + usd(D.rows.reduce(function (a, r) { return a + r.implied_value_usd; }, 0)) + ', and every row carries the steps and the cost to farm it.';
  $('src').textContent = 'snapshot ' + D.as_of + ' from ' + D.source + ', model ' + D.model_version;
  var t = [
   ['Watchlist', i.watchlist_ranked + ' / ' + i.watchlist, 'every name on the list, plus ' + (D.rows.length - i.watchlist_ranked) + ' the list leaves out'],
@@ -361,6 +361,15 @@ if (D) {
  big.appendChild(el('b', '', usd(r.implied_value_usd)));
  big.appendChild(el('span', 'note', ' expected value, band ' + usd(r.range.low) + ' to ' + usd(r.range.high) + ': ' + usd(r.launch_value_usd) + ' if it launches x ' + Math.round(r.model.odds * 100) + '% odds'));
  detail.appendChild(big);
+ var lo = r.range.low, hi = r.range.high, v = r.implied_value_usd;
+ var span = Math.log(hi / lo);
+ var pos = span > 0 ? Math.min(100, Math.max(0, (Math.log(v / lo) / span) * 100)) : 50;
+ var band = el('div', 'band'), line = el('div', 'bline'), mk = el('i');
+ mk.style.left = pos.toFixed(1) + '%';
+ line.appendChild(mk);
+ band.appendChild(line);
+ band.appendChild(el('p', 'blabels', 'P25 ' + usd(lo) + ' · the estimate ' + usd(v) + ' · P75 ' + usd(hi) + ' · log scale, the category\'s peer quartiles'));
+ detail.appendChild(band);
  detail.appendChild(el('p', 'claim', 'If it launches, that implies about ' + usd(claim(r)) + ' of claim per $1,000 deployed at these odds. The plan box below prices the wait.'));
 
  // The numbers first, then the steps they price: cost, time and net before the prose.
@@ -375,7 +384,7 @@ if (D) {
  kv(ed, 'net per hour', (e.perHour >= 0 ? '+' : '−') + '$' + Math.abs(e.perHour).toFixed(2), e.perHour >= 0 ? 'up' : 'down');
  if (e.breakeven > 0) kv(ed, 'breaks even at', usd(e.breakeven) + ' launch mcap');
  econBox.appendChild(ed);
- econBox.appendChild(el('p', 'note', 'Drop is ' + (e.dropShare * 100).toFixed(1) + '% over ' + state.horizon + ' weeks, half the 7-day move held steady; fees ' + (exitFee(r.category) * 100).toFixed(1) + '%, gas $3, and a 4% T-bill displaced over ' + e.minutes + ' minutes.'));
+ econBox.appendChild(el('p', 'note', 'Drop: ' + (e.dropShare * 100).toFixed(1) + '% over ' + state.horizon + ' weeks at half the 7-day move; fees ' + (exitFee(r.category) * 100).toFixed(1) + '%, gas $3, a 4% T-bill displaced over ' + e.minutes + ' minutes.'));
  var ch = el('p', 'verdict-chip big ' + e.verdict.toLowerCase(), e.verdict);
  econBox.appendChild(ch);
  detail.appendChild(econBox);
@@ -384,7 +393,7 @@ if (D) {
  for (var s = 0; s < r.farm_steps.length; s++) ol.appendChild(el('li', '', r.farm_steps[s]));
  detail.appendChild(ol);
 
- detail.appendChild(el('p', 'note', 'This is a plan to be paid in attention and a future token, not a yield promise. Nothing here is investment advice.'));
+ detail.appendChild(el('p', 'note', 'A plan paid in attention and a future token, not a yield promise.'));
 
  detail.appendChild(el('h3', '', 'How the value is built'));
  var dl = el('dl', 'kv');
@@ -392,7 +401,7 @@ if (D) {
  detail.appendChild(dl);
 
  detail.appendChild(el('h3', '', 'Nearest priced peers in its category'));
- if (r.peers.length === 0) detail.appendChild(el('p', 'note', 'No live token in this category: the snapshot-wide median is used and the range falls back to it.'));
+ if (r.peers.length === 0) detail.appendChild(el('p', 'note', 'No live token in this category: the snapshot median is used, and so is the range.'));
  else {
   var ul = el('ul', 'peers');
   for (var y = 0; y < r.peers.length; y++) {
